@@ -233,6 +233,10 @@ body {
   color: var(--accent-text);
 }
 
+.btn-primary.is-highlighted {
+  box-shadow: 0 0 0 3px var(--warn), 0 0 14px rgba(245, 158, 11, 0.55);
+}
+
 .btn-secondary {
   flex: 1;
   background: var(--surface-alt);

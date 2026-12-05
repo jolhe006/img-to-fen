@@ -11,9 +11,17 @@ import {
 } from "./appLogic.js";
 import { loadConfig, saveConfig } from "./configStorage.js";
 import { loadBrowserTemplates } from "./templateLoader.js";
+import {
+  shouldAutoOpenLichess,
+  openPendingLichessTab,
+  finalizeLichessTab,
+  closePendingLichessTab,
+} from "./lichessTab.js";
 
 const BOARD_SIZE = 8;
 const COPY_FEEDBACK_DURATION_MS = 1600;
+const POPUP_BLOCKED_WARNING =
+  "El navegador bloqueó la pestaña automática. Toca el botón resaltado «Analizar en Lichess» para abrirla.";
 
 const elements = {
   dropZone: document.getElementById("drop-zone"),
@@ -262,23 +270,40 @@ function openInLichess() {
   if (!appState.currentOutput) {
     return;
   }
-  window.open(appState.currentOutput.analysisUrl, "_blank", "noopener,noreferrer");
+  elements.lichessButton.classList.remove("is-highlighted");
+  const { action } = readConfig();
+  const targetUrl =
+    action === "editor"
+      ? appState.currentOutput.editorUrl
+      : appState.currentOutput.analysisUrl;
+  window.open(targetUrl, "_blank", "noopener,noreferrer");
 }
 
-async function runPostConversionAction() {
+async function runPostConversionAction(pendingTab) {
   const { action, autoCopy } = readConfig();
   if (autoCopy) {
     await copyCurrentOutput();
   }
-  if (action === "lichess") {
-    openInLichess();
-  } else if (action === "editor" && appState.currentOutput) {
-    window.open(appState.currentOutput.editorUrl, "_blank", "noopener,noreferrer");
+  if (!shouldAutoOpenLichess(action) || !appState.currentOutput) {
+    return;
+  }
+
+  const targetUrl =
+    action === "editor"
+      ? appState.currentOutput.editorUrl
+      : appState.currentOutput.analysisUrl;
+  const { blocked } = finalizeLichessTab(pendingTab, targetUrl);
+  if (blocked) {
+    elements.lichessButton.classList.add("is-highlighted");
+    const existing = elements.feedbackBanner.hidden ? "" : elements.feedbackBanner.textContent;
+    const message = existing ? `${existing} ${POPUP_BLOCKED_WARNING}` : POPUP_BLOCKED_WARNING;
+    showFeedback(message, "warn");
   }
 }
 
 async function handleImageFile(file) {
   showFeedback("", "");
+  elements.lichessButton.classList.remove("is-highlighted");
   setResultControlsEnabled(false);
   appState.selectedSquare = null;
   elements.piecePalette.hidden = true;
@@ -287,8 +312,15 @@ async function handleImageFile(file) {
   elements.resultOutput.value = "";
   setIndicatorState(elements.indicatorConverted, "idle");
 
+  let pendingTab = null;
+
   try {
     validateImageFile(file);
+    const { action } = readConfig();
+    if (shouldAutoOpenLichess(action)) {
+      pendingTab = openPendingLichessTab(window.open.bind(window));
+    }
+
     setIndicatorState(elements.indicatorLoaded, "loading");
     const { canvas, imageData } = await decodeFileToCanvas(file);
     setIndicatorState(elements.indicatorLoaded, "ok");
@@ -305,8 +337,9 @@ async function handleImageFile(file) {
 
     updateOutputFromState();
     setIndicatorState(elements.indicatorConverted, "ok");
-    await runPostConversionAction();
+    await runPostConversionAction(pendingTab);
   } catch (error) {
+    closePendingLichessTab(pendingTab);
     const failedBeforeLoad = elements.indicatorLoaded.dataset.state !== "ok";
     setIndicatorState(
       failedBeforeLoad ? elements.indicatorLoaded : elements.indicatorConverted,

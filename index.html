@@ -240,6 +240,10 @@ body {
   color: var(--accent-text);
 }
 
+.btn-primary.is-highlighted {
+  box-shadow: 0 0 0 3px var(--warn), 0 0 14px rgba(245, 158, 11, 0.55);
+}
+
 .btn-secondary {
   flex: 1;
   background: var(--surface-alt);
@@ -1720,6 +1724,82 @@ function loadBrowserTemplates() {
   exports.loadBrowserTemplates = loadBrowserTemplates;
   };
 
+  __modules["src/ui/lichessTab.js"] = function (exports) {
+const PENDING_TAB_MESSAGE = "Convirtiendo tu captura…";
+
+const AUTO_OPEN_ACTIONS = new Set(["lichess", "editor"]);
+
+const PENDING_TAB_HTML = `<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${PENDING_TAB_MESSAGE}</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #0f171c;
+        color: #eef4f7;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 1.05rem;
+      }
+    </style>
+  </head>
+  <body>
+    <p>${PENDING_TAB_MESSAGE}</p>
+  </body>
+</html>`;
+
+function shouldAutoOpenLichess(action) {
+  return AUTO_OPEN_ACTIONS.has(action);
+}
+
+function openPendingLichessTab(openWindowFn) {
+  let tab = null;
+  try {
+    tab = openWindowFn("", "_blank");
+  } catch {
+    return { tab: null, blocked: true };
+  }
+
+  if (!tab) {
+    return { tab: null, blocked: true };
+  }
+
+  try {
+    tab.document.open();
+    tab.document.write(PENDING_TAB_HTML);
+    tab.document.close();
+  } catch {
+    // Keep the handle even if a browser restricts document writes on the new window.
+  }
+  return { tab, blocked: false };
+}
+
+function finalizeLichessTab(tabHandle, targetUrl) {
+  if (!tabHandle || tabHandle.blocked || !tabHandle.tab || tabHandle.tab.closed) {
+    return { navigated: false, blocked: true };
+  }
+  tabHandle.tab.location.href = targetUrl;
+  return { navigated: true, blocked: false };
+}
+
+function closePendingLichessTab(tabHandle) {
+  if (tabHandle?.tab && !tabHandle.tab.closed) {
+    tabHandle.tab.close();
+  }
+}
+
+  exports.shouldAutoOpenLichess = shouldAutoOpenLichess;
+  exports.openPendingLichessTab = openPendingLichessTab;
+  exports.finalizeLichessTab = finalizeLichessTab;
+  exports.closePendingLichessTab = closePendingLichessTab;
+  exports.PENDING_TAB_MESSAGE = PENDING_TAB_MESSAGE;
+  };
+
   __modules["src/ui/app.js"] = function (exports) {
 const { detectBoard } = __require("src/vision/detectBoard.js");
 const { classifyBoard } = __require("src/vision/classifyBoard.js");
@@ -1734,9 +1814,17 @@ const {
 } = __require("src/ui/appLogic.js");
 const { loadConfig, saveConfig } = __require("src/ui/configStorage.js");
 const { loadBrowserTemplates } = __require("src/ui/templateLoader.js");
+const {
+  shouldAutoOpenLichess,
+  openPendingLichessTab,
+  finalizeLichessTab,
+  closePendingLichessTab,
+} = __require("src/ui/lichessTab.js");
 
 const BOARD_SIZE = 8;
 const COPY_FEEDBACK_DURATION_MS = 1600;
+const POPUP_BLOCKED_WARNING =
+  "El navegador bloqueó la pestaña automática. Toca el botón resaltado «Analizar en Lichess» para abrirla.";
 
 const elements = {
   dropZone: document.getElementById("drop-zone"),
@@ -1985,23 +2073,40 @@ function openInLichess() {
   if (!appState.currentOutput) {
     return;
   }
-  window.open(appState.currentOutput.analysisUrl, "_blank", "noopener,noreferrer");
+  elements.lichessButton.classList.remove("is-highlighted");
+  const { action } = readConfig();
+  const targetUrl =
+    action === "editor"
+      ? appState.currentOutput.editorUrl
+      : appState.currentOutput.analysisUrl;
+  window.open(targetUrl, "_blank", "noopener,noreferrer");
 }
 
-async function runPostConversionAction() {
+async function runPostConversionAction(pendingTab) {
   const { action, autoCopy } = readConfig();
   if (autoCopy) {
     await copyCurrentOutput();
   }
-  if (action === "lichess") {
-    openInLichess();
-  } else if (action === "editor" && appState.currentOutput) {
-    window.open(appState.currentOutput.editorUrl, "_blank", "noopener,noreferrer");
+  if (!shouldAutoOpenLichess(action) || !appState.currentOutput) {
+    return;
+  }
+
+  const targetUrl =
+    action === "editor"
+      ? appState.currentOutput.editorUrl
+      : appState.currentOutput.analysisUrl;
+  const { blocked } = finalizeLichessTab(pendingTab, targetUrl);
+  if (blocked) {
+    elements.lichessButton.classList.add("is-highlighted");
+    const existing = elements.feedbackBanner.hidden ? "" : elements.feedbackBanner.textContent;
+    const message = existing ? `${existing} ${POPUP_BLOCKED_WARNING}` : POPUP_BLOCKED_WARNING;
+    showFeedback(message, "warn");
   }
 }
 
 async function handleImageFile(file) {
   showFeedback("", "");
+  elements.lichessButton.classList.remove("is-highlighted");
   setResultControlsEnabled(false);
   appState.selectedSquare = null;
   elements.piecePalette.hidden = true;
@@ -2010,8 +2115,15 @@ async function handleImageFile(file) {
   elements.resultOutput.value = "";
   setIndicatorState(elements.indicatorConverted, "idle");
 
+  let pendingTab = null;
+
   try {
     validateImageFile(file);
+    const { action } = readConfig();
+    if (shouldAutoOpenLichess(action)) {
+      pendingTab = openPendingLichessTab(window.open.bind(window));
+    }
+
     setIndicatorState(elements.indicatorLoaded, "loading");
     const { canvas, imageData } = await decodeFileToCanvas(file);
     setIndicatorState(elements.indicatorLoaded, "ok");
@@ -2028,8 +2140,9 @@ async function handleImageFile(file) {
 
     updateOutputFromState();
     setIndicatorState(elements.indicatorConverted, "ok");
-    await runPostConversionAction();
+    await runPostConversionAction(pendingTab);
   } catch (error) {
+    closePendingLichessTab(pendingTab);
     const failedBeforeLoad = elements.indicatorLoaded.dataset.state !== "ok";
     setIndicatorState(
       failedBeforeLoad ? elements.indicatorLoaded : elements.indicatorConverted,

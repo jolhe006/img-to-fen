@@ -14,6 +14,7 @@ const MODULE_PATHS = [
   "src/ui/appLogic.js",
   "src/ui/configStorage.js",
   "src/ui/templateLoader.js",
+  "src/ui/lichessTab.js",
   "src/ui/app.js",
 ];
 
