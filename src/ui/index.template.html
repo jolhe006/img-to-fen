@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>img-to-fen — Captura de ajedrez a FEN y PGN</title>
+    <meta name="theme-color" content="#0f171c" />
+    <title>Imagen a FEN y PGN — Captura de ajedrez a FEN y PGN</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
     <!-- INLINE_STYLES -->
   </head>
   <body>
@@ -135,6 +138,15 @@
           <input id="config-auto-copy" type="checkbox" />
           <span>Copiar resultado automáticamente al terminar</span>
         </label>
+      </section>
+
+      <!-- 7. Instalación PWA -->
+      <section id="install-card" class="install-card">
+        <h2>Instálala como app</h2>
+        <p id="install-status" class="install-status"></p>
+        <button id="install-button" type="button" class="btn btn-secondary" hidden>
+          Instalar app
+        </button>
       </section>
     </main>
 

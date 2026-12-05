@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>img-to-fen — Captura de ajedrez a FEN y PGN</title>
+    <meta name="theme-color" content="#0f171c" />
+    <title>Imagen a FEN y PGN — Captura de ajedrez a FEN y PGN</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
     <style>
 :root {
   --bg: #0f171c;
@@ -467,6 +470,28 @@ body {
   accent-color: var(--accent);
 }
 
+/* 7. Tarjeta PWA */
+.install-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.install-card h2 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.install-status {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
     </style>
   </head>
   <body>
@@ -598,6 +623,15 @@ body {
           <input id="config-auto-copy" type="checkbox" />
           <span>Copiar resultado automáticamente al terminar</span>
         </label>
+      </section>
+
+      <!-- 7. Instalación PWA -->
+      <section id="install-card" class="install-card">
+        <h2>Instálala como app</h2>
+        <p id="install-status" class="install-status"></p>
+        <button id="install-button" type="button" class="btn btn-secondary" hidden>
+          Instalar app
+        </button>
       </section>
     </main>
 
@@ -1800,6 +1834,59 @@ function closePendingLichessTab(tabHandle) {
   exports.PENDING_TAB_MESSAGE = PENDING_TAB_MESSAGE;
   };
 
+  __modules["src/ui/pwaInstall.js"] = function (exports) {
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function shouldRegisterServiceWorker(locationLike) {
+  if (!locationLike) {
+    return false;
+  }
+  return (
+    locationLike.protocol === "https:" ||
+    (locationLike.protocol === "http:" && LOCAL_HOSTNAMES.has(locationLike.hostname))
+  );
+}
+
+function isStandaloneMode(win) {
+  if (!win) {
+    return false;
+  }
+  const matchesStandalone =
+    typeof win.matchMedia === "function" &&
+    win.matchMedia("(display-mode: standalone)").matches;
+  return Boolean(matchesStandalone || win.navigator?.standalone === true);
+}
+
+function getInstallCardView({ isInstalled, canPrompt, isFileProtocol }) {
+  if (isInstalled) {
+    return {
+      showButton: false,
+      statusText: "App instalada. Puedes usarla sin barra del navegador y sin conexión.",
+    };
+  }
+  if (canPrompt) {
+    return {
+      showButton: true,
+      statusText: "Instálala en tu teléfono para abrirla como app y convertir capturas sin internet.",
+    };
+  }
+  if (isFileProtocol) {
+    return {
+      showButton: false,
+      statusText: "Para instalarla como app, ábrela desde la URL alojada por HTTPS (no desde el archivo local).",
+    };
+  }
+  return {
+    showButton: false,
+    statusText: "Desde la versión alojada por HTTPS puedes añadirla a la pantalla de inicio desde el menú de tu navegador.",
+  };
+}
+
+  exports.shouldRegisterServiceWorker = shouldRegisterServiceWorker;
+  exports.isStandaloneMode = isStandaloneMode;
+  exports.getInstallCardView = getInstallCardView;
+  };
+
   __modules["src/ui/app.js"] = function (exports) {
 const { detectBoard } = __require("src/vision/detectBoard.js");
 const { classifyBoard } = __require("src/vision/classifyBoard.js");
@@ -1820,6 +1907,11 @@ const {
   finalizeLichessTab,
   closePendingLichessTab,
 } = __require("src/ui/lichessTab.js");
+const {
+  shouldRegisterServiceWorker,
+  isStandaloneMode,
+  getInstallCardView,
+} = __require("src/ui/pwaInstall.js");
 
 const BOARD_SIZE = 8;
 const COPY_FEEDBACK_DURATION_MS = 1600;
@@ -1851,6 +1943,8 @@ const elements = {
   configTurn: document.getElementById("config-turn"),
   configAction: document.getElementById("config-action"),
   configAutoCopy: document.getElementById("config-auto-copy"),
+  installStatus: document.getElementById("install-status"),
+  installButton: document.getElementById("install-button"),
 };
 
 const appState = {
@@ -1861,6 +1955,8 @@ const appState = {
   currentOutput: null,
   previewObjectUrl: null,
   selectedSquare: null,
+  deferredInstallPrompt: null,
+  isInstalled: false,
 };
 
 function setIndicatorState(indicatorElement, state) {
@@ -2244,11 +2340,55 @@ function buildPiecePalette() {
   });
 }
 
+function updateInstallCard() {
+  const view = getInstallCardView({
+    isInstalled: appState.isInstalled || isStandaloneMode(window),
+    canPrompt: Boolean(appState.deferredInstallPrompt),
+    isFileProtocol: window.location.protocol === "file:",
+  });
+  elements.installStatus.textContent = view.statusText;
+  elements.installButton.hidden = !view.showButton;
+}
+
+function wirePwaInstallation() {
+  appState.isInstalled = isStandaloneMode(window);
+  updateInstallCard();
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    appState.deferredInstallPrompt = event;
+    updateInstallCard();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    appState.isInstalled = true;
+    appState.deferredInstallPrompt = null;
+    updateInstallCard();
+  });
+
+  elements.installButton.addEventListener("click", async () => {
+    if (!appState.deferredInstallPrompt) {
+      return;
+    }
+    const promptEvent = appState.deferredInstallPrompt;
+    appState.deferredInstallPrompt = null;
+    await promptEvent.prompt();
+    updateInstallCard();
+  });
+
+  if ("serviceWorker" in navigator && shouldRegisterServiceWorker(window.location)) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {
+      // Service worker registration is progressive; conversion still works locally without it.
+    });
+  }
+}
+
 applyConfigToControls(loadConfig(window.localStorage));
 buildPiecePalette();
 renderBoard(null, []);
 wireUploadEvents();
 wireControls();
+wirePwaInstallation();
 
 
   };

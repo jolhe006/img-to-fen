@@ -15,6 +15,7 @@ const MODULE_PATHS = [
   "src/ui/configStorage.js",
   "src/ui/templateLoader.js",
   "src/ui/lichessTab.js",
+  "src/ui/pwaInstall.js",
   "src/ui/app.js",
 ];
 

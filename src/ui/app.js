@@ -17,6 +17,11 @@ import {
   finalizeLichessTab,
   closePendingLichessTab,
 } from "./lichessTab.js";
+import {
+  shouldRegisterServiceWorker,
+  isStandaloneMode,
+  getInstallCardView,
+} from "./pwaInstall.js";
 
 const BOARD_SIZE = 8;
 const COPY_FEEDBACK_DURATION_MS = 1600;
@@ -48,6 +53,8 @@ const elements = {
   configTurn: document.getElementById("config-turn"),
   configAction: document.getElementById("config-action"),
   configAutoCopy: document.getElementById("config-auto-copy"),
+  installStatus: document.getElementById("install-status"),
+  installButton: document.getElementById("install-button"),
 };
 
 const appState = {
@@ -58,6 +65,8 @@ const appState = {
   currentOutput: null,
   previewObjectUrl: null,
   selectedSquare: null,
+  deferredInstallPrompt: null,
+  isInstalled: false,
 };
 
 function setIndicatorState(indicatorElement, state) {
@@ -441,8 +450,52 @@ function buildPiecePalette() {
   });
 }
 
+function updateInstallCard() {
+  const view = getInstallCardView({
+    isInstalled: appState.isInstalled || isStandaloneMode(window),
+    canPrompt: Boolean(appState.deferredInstallPrompt),
+    isFileProtocol: window.location.protocol === "file:",
+  });
+  elements.installStatus.textContent = view.statusText;
+  elements.installButton.hidden = !view.showButton;
+}
+
+function wirePwaInstallation() {
+  appState.isInstalled = isStandaloneMode(window);
+  updateInstallCard();
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    appState.deferredInstallPrompt = event;
+    updateInstallCard();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    appState.isInstalled = true;
+    appState.deferredInstallPrompt = null;
+    updateInstallCard();
+  });
+
+  elements.installButton.addEventListener("click", async () => {
+    if (!appState.deferredInstallPrompt) {
+      return;
+    }
+    const promptEvent = appState.deferredInstallPrompt;
+    appState.deferredInstallPrompt = null;
+    await promptEvent.prompt();
+    updateInstallCard();
+  });
+
+  if ("serviceWorker" in navigator && shouldRegisterServiceWorker(window.location)) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {
+      // Service worker registration is progressive; conversion still works locally without it.
+    });
+  }
+}
+
 applyConfigToControls(loadConfig(window.localStorage));
 buildPiecePalette();
 renderBoard(null, []);
 wireUploadEvents();
 wireControls();
+wirePwaInstallation();
