@@ -45,6 +45,7 @@ const elements = {
 const appState = {
   board: null,
   lowConfidence: [],
+  failedTemplates: [],
   detection: null,
   currentOutput: null,
   previewObjectUrl: null,
@@ -186,11 +187,20 @@ function updateOutputFromState() {
   setResultControlsEnabled(true);
   renderBoard(appState.board, appState.lowConfidence);
 
+  const warnings = [];
+  if (appState.failedTemplates.length > 0) {
+    warnings.push(
+      `No se decodificaron ${appState.failedTemplates.length} plantilla(s); esas piezas se marcarán como dudosas.`
+    );
+  }
   const lowConfidenceWarning = formatLowConfidenceMessage(
     appState.lowConfidence,
     resolved.resolvedOrientation
   );
-  showFeedback(lowConfidenceWarning, lowConfidenceWarning ? "warn" : "");
+  if (lowConfidenceWarning) {
+    warnings.push(lowConfidenceWarning);
+  }
+  showFeedback(warnings.join(" "), warnings.length > 0 ? "warn" : "");
 }
 
 async function decodeFileToCanvas(file) {
@@ -285,12 +295,13 @@ async function handleImageFile(file) {
 
     setIndicatorState(elements.indicatorConverted, "loading");
     const detection = detectBoard(imageData);
-    const templates = await loadBrowserTemplates();
+    const { templates, failedTemplates } = await loadBrowserTemplates();
     const { board, lowConfidence } = classifyBoard(canvas, detection, templates);
 
     appState.detection = detection;
     appState.board = board;
     appState.lowConfidence = lowConfidence;
+    appState.failedTemplates = failedTemplates;
 
     updateOutputFromState();
     setIndicatorState(elements.indicatorConverted, "ok");

@@ -1,0 +1,66 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+import { decodeTemplateEntries } from "../src/ui/templateLoader.js";
+import { buildSingleFileHtml } from "../scripts/buildSingleFile.mjs";
+import { TEMPLATE_PIECE_MAP } from "../src/vision/classifyBoard.js";
+
+describe("decodeTemplateEntries", () => {
+  it("decodes all provided template data URLs without external fetch", async () => {
+    const fakeDecode = async (src) => ({ width: 104, height: 104, data: new Uint8ClampedArray(4), src });
+    const result = await decodeTemplateEntries(
+      {
+        white_king: "data:image/png;base64,AAA=",
+        black_king: "data:image/png;base64,BBB=",
+      },
+      fakeDecode,
+      500
+    );
+
+    assert.deepEqual(Object.keys(result.templates).sort(), ["black_king", "white_king"]);
+    assert.deepEqual(result.failedTemplates, []);
+  });
+
+  it("never hangs indefinitely and reports failed or timed-out templates", async () => {
+    const fakeDecode = (src) => {
+      if (src.includes("BROKEN")) {
+        return Promise.reject(new Error("corrupt base64"));
+      }
+      if (src.includes("HANG")) {
+        return new Promise(() => {});
+      }
+      return Promise.resolve({ width: 104, height: 104, data: new Uint8ClampedArray(4) });
+    };
+
+    const result = await decodeTemplateEntries(
+      {
+        white_pawn: "data:image/png;base64,OK",
+        white_rook: "data:image/png;base64,BROKEN",
+        black_queen: "data:image/png;base64,HANG",
+      },
+      fakeDecode,
+      40
+    );
+
+    assert.deepEqual(Object.keys(result.templates), ["white_pawn"]);
+    assert.deepEqual(result.failedTemplates.sort(), ["black_queen", "white_rook"]);
+  });
+});
+
+describe("buildSingleFileHtml", () => {
+  it("embeds CSS, JS, and all 12 base64 PNG templates with no external module or fetch", () => {
+    const html = buildSingleFileHtml();
+
+    assert.ok(html.includes("<style>"), "Expected inlined <style>");
+    assert.ok(!html.includes('type="module"'), "Single-file HTML must not rely on ES module CORS on file://");
+    assert.ok(!html.includes('href="./src/ui/styles.css"'), "CSS must be inlined");
+    assert.ok(!html.includes('src="./src/ui/app.js"'), "JS must be inlined");
+
+    for (const templateName of Object.keys(TEMPLATE_PIECE_MAP)) {
+      assert.ok(
+        html.includes(`"${templateName}": "data:image/png;base64,`),
+        `Expected embedded base64 template for ${templateName}`
+      );
+    }
+  });
+});

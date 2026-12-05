@@ -1,44 +1,66 @@
-import { TEMPLATE_PIECE_MAP } from "../vision/classifyBoard.js";
-
-const TEMPLATES_BASE_PATH = "./templates";
+const TEMPLATE_DECODE_TIMEOUT_MS = 2000;
 let cachedTemplatesPromise = null;
 
-function loadImageElement(src) {
+function decodeDataUrlInBrowser(dataUrl) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`No se pudo cargar la plantilla ${src}.`));
-    img.src = src;
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.drawImage(img, 0, 0);
+      resolve(context.getImageData(0, 0, canvas.width, canvas.height));
+    };
+    img.onerror = () => reject(new Error("No se pudo decodificar la plantilla embebida."));
+    img.src = dataUrl;
   });
 }
 
-function imageElementToImageData(img) {
-  const canvas = document.createElement("canvas");
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  context.drawImage(img, 0, 0);
-  return context.getImageData(0, 0, canvas.width, canvas.height);
+function withTimeout(promise, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timerId = setTimeout(() => {
+      reject(new Error("Tiempo de espera agotado al decodificar plantilla."));
+    }, timeoutMs);
+
+    promise.then(
+      (value) => {
+        clearTimeout(timerId);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timerId);
+        reject(error);
+      }
+    );
+  });
 }
 
-async function fetchAllTemplates() {
-  const entries = await Promise.all(
-    Object.keys(TEMPLATE_PIECE_MAP).map(async (templateName) => {
+export async function decodeTemplateEntries(
+  entries,
+  decodeFn = decodeDataUrlInBrowser,
+  timeoutMs = TEMPLATE_DECODE_TIMEOUT_MS
+) {
+  const templates = {};
+  const failedTemplates = [];
+
+  await Promise.all(
+    Object.entries(entries ?? {}).map(async ([templateName, dataUrl]) => {
       try {
-        const img = await loadImageElement(`${TEMPLATES_BASE_PATH}/${templateName}.png`);
-        return [templateName, imageElementToImageData(img)];
+        templates[templateName] = await withTimeout(decodeFn(dataUrl), timeoutMs);
       } catch {
-        // Missing templates are skipped so those pieces are flagged as doubtful instead of failing.
-        return null;
+        failedTemplates.push(templateName);
       }
     })
   );
-  return Object.fromEntries(entries.filter(Boolean));
+
+  return { templates, failedTemplates };
 }
 
 export function loadBrowserTemplates() {
   if (!cachedTemplatesPromise) {
-    cachedTemplatesPromise = fetchAllTemplates();
+    const embedded = globalThis.EMBEDDED_TEMPLATES ?? {};
+    cachedTemplatesPromise = decodeTemplateEntries(embedded);
   }
   return cachedTemplatesPromise;
 }
