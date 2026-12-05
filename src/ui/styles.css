@@ -1,0 +1,363 @@
+:root {
+  --bg: #0f171c;
+  --surface: #17232a;
+  --surface-alt: #1f2f38;
+  --border: #2c414d;
+  --text: #eef4f7;
+  --text-muted: #9eb2bd;
+  --accent: #38bdf8;
+  --accent-text: #08151d;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --error: #ef4444;
+  --idle: #4b616e;
+  --square-light: #35505b;
+  --square-dark: #1d2d35;
+  --square-doubt: rgba(245, 158, 11, 0.45);
+  --radius: 10px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.app {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 10px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.badge {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+/* 1. Zona de carga */
+.drop-zone {
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 14px 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.drop-zone:hover,
+.drop-zone:focus-visible,
+.drop-zone.is-dragover {
+  border-color: var(--accent);
+  background: var(--surface-alt);
+  outline: none;
+}
+
+.drop-zone-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+
+.drop-zone-hint {
+  margin: 3px 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+/* 2. Miniatura + indicadores */
+.status-strip {
+  display: grid;
+  grid-template-columns: 68px 1fr;
+  gap: 10px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px;
+}
+
+.preview-box {
+  width: 68px;
+  height: 68px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.preview-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.preview-image[hidden] {
+  display: none;
+}
+
+.preview-placeholder {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 4px;
+}
+
+.indicators {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.indicator-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--idle);
+  flex-shrink: 0;
+}
+
+.indicator[data-state="idle"] {
+  color: var(--text-muted);
+}
+
+.indicator[data-state="loading"] {
+  border-color: var(--warn);
+}
+
+.indicator[data-state="loading"] .indicator-dot {
+  background: var(--warn);
+}
+
+.indicator[data-state="ok"] {
+  border-color: var(--ok);
+  color: var(--text);
+}
+
+.indicator[data-state="ok"] .indicator-dot {
+  background: var(--ok);
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
+}
+
+.indicator[data-state="error"] {
+  border-color: var(--error);
+  color: #fecaca;
+}
+
+.indicator[data-state="error"] .indicator-dot {
+  background: var(--error);
+}
+
+.feedback-banner {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  border: 1px solid var(--border);
+}
+
+.feedback-banner[data-level="error"] {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: var(--error);
+  color: #fecaca;
+}
+
+.feedback-banner[data-level="warn"] {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: var(--warn);
+  color: #fde68a;
+}
+
+/* 3. Botón principal */
+.btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  width: 100%;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.btn-secondary {
+  flex: 1;
+  background: var(--surface-alt);
+  color: var(--text);
+  border-color: var(--border);
+  padding: 8px 12px;
+  font-size: 0.84rem;
+}
+
+/* 4. Resultado */
+.result-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.result-output {
+  width: 100%;
+  resize: none;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  padding: 8px 10px;
+}
+
+.result-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 5. Tablero */
+.board-section,
+.config-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px;
+}
+
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.board-section h2,
+.config-section h2 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.board-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.board-square {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(1.1rem, 6vw, 1.8rem);
+  user-select: none;
+}
+
+.board-square.is-light {
+  background: var(--square-light);
+}
+
+.board-square.is-dark {
+  background: var(--square-dark);
+}
+
+.board-square.is-doubtful {
+  box-shadow: inset 0 0 0 3px var(--warn);
+  background-color: var(--square-doubt);
+}
+
+.piece-white {
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.piece-black {
+  color: #0b1116;
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.55);
+}
+
+/* 6. Configuración */
+.config-section h2 {
+  margin-bottom: 8px;
+}
+
+.config-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.config-field select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 8px;
+  font: inherit;
+  font-size: 0.84rem;
+}

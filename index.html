@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>img-to-fen — Captura de ajedrez a FEN y PGN</title>
+    <link rel="stylesheet" href="./src/ui/styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="app-header">
+        <h1>img-to-fen</h1>
+        <span class="badge">100% local</span>
+      </header>
+
+      <!-- 1. Zona de carga -->
+      <section class="upload-section">
+        <div
+          id="drop-zone"
+          class="drop-zone"
+          role="button"
+          tabindex="0"
+          aria-label="Cargar captura de tablero de ajedrez"
+        >
+          <input id="file-input" type="file" accept="image/*" hidden />
+          <p class="drop-zone-title">Elige, suelta o pega una captura</p>
+          <p class="drop-zone-hint">PNG, JPG o WebP · Ctrl+V / ⌘+V convierte al instante</p>
+        </div>
+      </section>
+
+      <!-- 2. Miniatura + dos indicadores de estado -->
+      <section class="status-strip" aria-live="polite">
+        <div class="preview-box">
+          <img id="preview-image" class="preview-image" alt="Miniatura de la captura cargada" hidden />
+          <span id="preview-placeholder" class="preview-placeholder">Sin imagen</span>
+        </div>
+        <div class="indicators">
+          <div id="indicator-loaded" class="indicator" data-state="idle">
+            <span class="indicator-dot" aria-hidden="true"></span>
+            <span class="indicator-label">Imagen cargada</span>
+          </div>
+          <div id="indicator-converted" class="indicator" data-state="idle">
+            <span class="indicator-dot" aria-hidden="true"></span>
+            <span class="indicator-label">Conversión lista</span>
+          </div>
+        </div>
+      </section>
+
+      <p id="feedback-banner" class="feedback-banner" role="alert" hidden></p>
+
+      <!-- 3. Botón Analizar en Lichess -->
+      <section class="primary-action">
+        <button id="lichess-button" type="button" class="btn btn-primary" disabled>
+          Analizar en Lichess
+        </button>
+      </section>
+
+      <!-- 4. Resultado en texto + copiar y descargar -->
+      <section class="result-section">
+        <textarea
+          id="result-output"
+          class="result-output"
+          rows="2"
+          readonly
+          placeholder="El FEN o PGN aparecerá aquí automáticamente..."
+          aria-label="Resultado FEN o PGN"
+        ></textarea>
+        <div class="result-actions">
+          <button id="copy-button" type="button" class="btn btn-secondary" disabled>Copiar</button>
+          <button id="download-button" type="button" class="btn btn-secondary" disabled>Descargar</button>
+        </div>
+      </section>
+
+      <!-- 5. Tablero renderizado de la posición detectada -->
+      <section class="board-section">
+        <div class="section-heading">
+          <h2>Posición detectada</h2>
+          <span id="board-meta" class="board-meta"></span>
+        </div>
+        <div id="board-grid" class="board-grid" aria-label="Tablero de ajedrez detectado"></div>
+      </section>
+
+      <!-- 6. Configuración -->
+      <section class="config-section">
+        <h2>Configuración</h2>
+        <div class="config-grid">
+          <label class="config-field">
+            <span>Formato</span>
+            <select id="config-format">
+              <option value="fen" selected>FEN</option>
+              <option value="pgn">PGN</option>
+            </select>
+          </label>
+
+          <label class="config-field">
+            <span>Orientación</span>
+            <select id="config-orientation">
+              <option value="white" selected>Blancas abajo</option>
+              <option value="black">Negras abajo</option>
+            </select>
+          </label>
+
+          <label class="config-field">
+            <span>Turno</span>
+            <select id="config-turn">
+              <option value="auto" selected>Automático</option>
+              <option value="w">Blancas (w)</option>
+              <option value="b">Negras (b)</option>
+            </select>
+          </label>
+
+          <label class="config-field">
+            <span>Al terminar</span>
+            <select id="config-action">
+              <option value="none" selected>Solo mostrar</option>
+              <option value="copy">Copiar resultado</option>
+              <option value="lichess">Abrir en Lichess</option>
+            </select>
+          </label>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./src/ui/app.js"></script>
+  </body>
+</html>
