@@ -79,6 +79,16 @@
           <span id="board-meta" class="board-meta"></span>
         </div>
         <div id="board-grid" class="board-grid" aria-label="Tablero de ajedrez detectado"></div>
+        <div id="piece-palette" class="piece-palette" role="dialog" aria-label="Elegir pieza" hidden>
+          <div class="piece-palette-header">
+            <span id="palette-title">Editar casilla</span>
+            <button id="palette-close" type="button" class="palette-close" aria-label="Cerrar paleta">✕</button>
+          </div>
+          <div id="palette-grid" class="palette-grid"></div>
+          <button id="palette-empty" type="button" class="btn btn-secondary palette-empty">
+            Casilla vacía
+          </button>
+        </div>
       </section>
 
       <!-- 6. Configuración -->

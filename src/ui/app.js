@@ -1,10 +1,13 @@
 import { detectBoard } from "../vision/detectBoard.js";
 import { classifyBoard } from "../vision/classifyBoard.js";
+import { screenCoordsToAlgebraic } from "../chess/chessCore.js";
 import {
+  PALETTE_PIECES,
   validateImageFile,
   resolveConversionOutput,
   pieceToUnicode,
   formatLowConfidenceMessage,
+  applyManualPieceEdit,
 } from "./appLogic.js";
 import { loadConfig, saveConfig } from "./configStorage.js";
 import { loadBrowserTemplates } from "./templateLoader.js";
@@ -27,6 +30,11 @@ const elements = {
   downloadButton: document.getElementById("download-button"),
   boardGrid: document.getElementById("board-grid"),
   boardMeta: document.getElementById("board-meta"),
+  piecePalette: document.getElementById("piece-palette"),
+  paletteTitle: document.getElementById("palette-title"),
+  paletteGrid: document.getElementById("palette-grid"),
+  paletteEmpty: document.getElementById("palette-empty"),
+  paletteClose: document.getElementById("palette-close"),
   configFormat: document.getElementById("config-format"),
   configOrientation: document.getElementById("config-orientation"),
   configTurn: document.getElementById("config-turn"),
@@ -40,6 +48,7 @@ const appState = {
   detection: null,
   currentOutput: null,
   previewObjectUrl: null,
+  selectedSquare: null,
 };
 
 function setIndicatorState(indicatorElement, state) {
@@ -82,17 +91,64 @@ function setResultControlsEnabled(enabled) {
   elements.downloadButton.disabled = !enabled;
 }
 
+function closePiecePalette() {
+  appState.selectedSquare = null;
+  elements.piecePalette.hidden = true;
+  renderBoard(appState.board, appState.lowConfidence);
+}
+
+function openPiecePalette(row, col) {
+  if (!appState.board) {
+    return;
+  }
+  appState.selectedSquare = { row, col };
+  const orientation = appState.currentOutput?.resolvedOrientation ?? "white";
+  const squareName = screenCoordsToAlgebraic(row, col, orientation);
+  elements.paletteTitle.textContent = `Editar casilla ${squareName}`;
+  elements.piecePalette.hidden = false;
+  renderBoard(appState.board, appState.lowConfidence);
+}
+
+function selectPalettePiece(piece) {
+  if (!appState.board || !appState.selectedSquare) {
+    return;
+  }
+  const { row, col } = appState.selectedSquare;
+  const updated = applyManualPieceEdit({
+    board: appState.board,
+    lowConfidence: appState.lowConfidence,
+    row,
+    col,
+    piece,
+  });
+  appState.board = updated.board;
+  appState.lowConfidence = updated.lowConfidence;
+  appState.selectedSquare = null;
+  elements.piecePalette.hidden = true;
+  updateOutputFromState();
+}
+
 function renderBoard(board, lowConfidence) {
   const doubtfulSet = new Set(lowConfidence.map((entry) => `${entry.row},${entry.col}`));
+  const orientation = appState.currentOutput?.resolvedOrientation ?? "white";
   elements.boardGrid.innerHTML = "";
 
   for (let row = 0; row < BOARD_SIZE; row += 1) {
     for (let col = 0; col < BOARD_SIZE; col += 1) {
-      const square = document.createElement("div");
+      const square = document.createElement("button");
+      square.type = "button";
       const isLight = (row + col) % 2 === 0;
       square.className = `board-square ${isLight ? "is-light" : "is-dark"}`;
+      square.dataset.row = String(row);
+      square.dataset.col = String(col);
+      square.ariaLabel = `Editar casilla ${screenCoordsToAlgebraic(row, col, orientation)}`;
+      square.disabled = !board;
+
       if (doubtfulSet.has(`${row},${col}`)) {
         square.classList.add("is-doubtful");
+      }
+      if (appState.selectedSquare?.row === row && appState.selectedSquare?.col === col) {
+        square.classList.add("is-selected");
       }
 
       const piece = board ? board[row][col] : null;
@@ -102,6 +158,7 @@ function renderBoard(board, lowConfidence) {
         span.className = piece === piece.toUpperCase() ? "piece-white" : "piece-black";
         square.appendChild(span);
       }
+      square.addEventListener("click", () => openPiecePalette(row, col));
       elements.boardGrid.appendChild(square);
     }
   }
@@ -128,6 +185,12 @@ function updateOutputFromState() {
     : "";
   setResultControlsEnabled(true);
   renderBoard(appState.board, appState.lowConfidence);
+
+  const lowConfidenceWarning = formatLowConfidenceMessage(
+    appState.lowConfidence,
+    resolved.resolvedOrientation
+  );
+  showFeedback(lowConfidenceWarning, lowConfidenceWarning ? "warn" : "");
 }
 
 async function decodeFileToCanvas(file) {
@@ -207,6 +270,8 @@ async function runPostConversionAction() {
 async function handleImageFile(file) {
   showFeedback("", "");
   setResultControlsEnabled(false);
+  appState.selectedSquare = null;
+  elements.piecePalette.hidden = true;
   elements.orientationStatus.hidden = true;
   elements.orientationStatus.textContent = "";
   elements.resultOutput.value = "";
@@ -229,11 +294,6 @@ async function handleImageFile(file) {
 
     updateOutputFromState();
     setIndicatorState(elements.indicatorConverted, "ok");
-
-    const lowConfidenceWarning = formatLowConfidenceMessage(lowConfidence);
-    if (lowConfidenceWarning) {
-      showFeedback(lowConfidenceWarning, "warn");
-    }
     await runPostConversionAction();
   } catch (error) {
     const failedBeforeLoad = elements.indicatorLoaded.dataset.state !== "ok";
@@ -316,7 +376,29 @@ function wireControls() {
   }
 }
 
+function buildPiecePalette() {
+  elements.paletteGrid.innerHTML = "";
+  for (const piece of PALETTE_PIECES) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `palette-piece-btn ${piece === piece.toUpperCase() ? "piece-white" : "piece-black"}`;
+    button.dataset.piece = piece;
+    button.textContent = pieceToUnicode(piece);
+    button.ariaLabel = `Colocar pieza ${piece}`;
+    button.addEventListener("click", () => selectPalettePiece(piece));
+    elements.paletteGrid.appendChild(button);
+  }
+  elements.paletteEmpty.addEventListener("click", () => selectPalettePiece(null));
+  elements.paletteClose.addEventListener("click", closePiecePalette);
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !elements.piecePalette.hidden) {
+      closePiecePalette();
+    }
+  });
+}
+
 applyConfigToControls(loadConfig(window.localStorage));
+buildPiecePalette();
 renderBoard(null, []);
 wireUploadEvents();
 wireControls();

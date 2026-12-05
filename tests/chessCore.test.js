@@ -9,6 +9,7 @@ import {
   buildPgn,
   lichessAnalysisUrl,
   lichessEditorUrl,
+  screenCoordsToAlgebraic,
 } from "../src/chess/chessCore.js";
 
 function createEmptyBoard() {
@@ -157,6 +158,20 @@ describe("buildPgn", () => {
     ].join("\n");
 
     assert.equal(buildPgn(fen), expected);
+  });
+});
+
+describe("screenCoordsToAlgebraic", () => {
+  it("maps screen coordinates with white at the bottom", () => {
+    assert.equal(screenCoordsToAlgebraic(0, 0, "white"), "a8");
+    assert.equal(screenCoordsToAlgebraic(4, 4, "white"), "e4");
+    assert.equal(screenCoordsToAlgebraic(7, 7, "white"), "h1");
+  });
+
+  it("maps screen coordinates with black at the bottom", () => {
+    assert.equal(screenCoordsToAlgebraic(0, 0, "black"), "h1");
+    assert.equal(screenCoordsToAlgebraic(2, 5, "black"), "c3");
+    assert.equal(screenCoordsToAlgebraic(7, 7, "black"), "a8");
   });
 });
 

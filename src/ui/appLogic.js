@@ -4,13 +4,20 @@ import {
   detectOrientation,
   lichessAnalysisUrl,
   lichessEditorUrl,
+  screenCoordsToAlgebraic,
 } from "../chess/chessCore.js";
 
 const IMAGE_MIME_PREFIX = "image/";
 const FORMAT_PGN = "pgn";
 const AUTO_VALUE = "auto";
+const ORIENTATION_WHITE = "white";
 const ORIENTATION_BLACK = "black";
 const DOWNLOAD_BASENAME = "posicion";
+
+export const PALETTE_PIECES = Object.freeze([
+  "K", "Q", "R", "B", "N", "P",
+  "k", "q", "r", "b", "n", "p",
+]);
 
 const PIECE_UNICODE_MAP = {
   K: "♔",
@@ -69,11 +76,30 @@ export function pieceToUnicode(piece) {
   return PIECE_UNICODE_MAP[piece] ?? piece;
 }
 
-export function formatLowConfidenceMessage(lowConfidence) {
+export function formatLowConfidenceMessage(lowConfidence, orientation = ORIENTATION_WHITE) {
   if (!Array.isArray(lowConfidence) || lowConfidence.length === 0) {
     return "";
   }
-  const count = lowConfidence.length;
-  const label = count === 1 ? "1 casilla dudosa" : `${count} casillas dudosas`;
-  return `Revisa ${label} resaltada(s) en el tablero antes de analizar la posición.`;
+  const squares = [
+    ...new Set(
+      lowConfidence.map((entry) =>
+        screenCoordsToAlgebraic(entry.row, entry.col, orientation)
+      )
+    ),
+  ];
+  return `Revisa: ${squares.join(", ")}`;
+}
+
+export function applyManualPieceEdit({ board, lowConfidence, row, col, piece }) {
+  const nextBoard = board.map((rank, rankIndex) =>
+    rankIndex === row
+      ? rank.map((cell, colIndex) => (colIndex === col ? piece : cell))
+      : [...rank]
+  );
+
+  const nextLowConfidence = (lowConfidence ?? []).filter(
+    (entry) => !(entry.row === row && entry.col === col)
+  );
+
+  return { board: nextBoard, lowConfidence: nextLowConfidence };
 }

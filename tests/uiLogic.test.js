@@ -6,6 +6,7 @@ import {
   resolveConversionOutput,
   pieceToUnicode,
   formatLowConfidenceMessage,
+  applyManualPieceEdit,
 } from "../src/ui/appLogic.js";
 
 function createStartingBoard() {
@@ -120,11 +121,70 @@ describe("pieceToUnicode", () => {
 
 describe("formatLowConfidenceMessage", () => {
   it("returns empty string when there are no doubtful squares", () => {
-    assert.equal(formatLowConfidenceMessage([]), "");
+    assert.equal(formatLowConfidenceMessage([], "white"), "");
   });
 
-  it("describes doubtful squares in a clear actionable message", () => {
-    const message = formatLowConfidenceMessage([{ row: 5, col: 2, bestCandidate: "r", score: 1200 }]);
-    assert.match(message, /1 casilla dudosa/i);
+  it("lists doubtful squares by algebraic name according to orientation", () => {
+    const messageWhite = formatLowConfidenceMessage(
+      [
+        { row: 4, col: 4, bestCandidate: "P", score: 1200 },
+        { row: 1, col: 6, bestCandidate: "p", score: 1500 },
+      ],
+      "white"
+    );
+    assert.equal(messageWhite, "Revisa: e4, g7");
+
+    const messageBlack = formatLowConfidenceMessage(
+      [{ row: 2, col: 5, bestCandidate: "r", score: 1200 }],
+      "black"
+    );
+    assert.equal(messageBlack, "Revisa: c3");
+  });
+});
+
+describe("applyManualPieceEdit", () => {
+  it("updates the square immutably, removes it from lowConfidence, and updates FEN", () => {
+    const board = createStartingBoard();
+    board[4][4] = "?";
+    const lowConfidence = [
+      { row: 4, col: 4, bestCandidate: "P", score: 4500 },
+      { row: 1, col: 6, bestCandidate: "p", score: 1500 },
+    ];
+
+    const updated = applyManualPieceEdit({
+      board,
+      lowConfidence,
+      row: 4,
+      col: 4,
+      piece: "P",
+    });
+
+    assert.equal(board[4][4], "?");
+    assert.equal(updated.board[4][4], "P");
+    assert.equal(updated.lowConfidence.length, 1);
+    assert.equal(updated.lowConfidence[0].row, 1);
+    assert.equal(updated.lowConfidence[0].col, 6);
+
+    const output = resolveConversionOutput({
+      board: updated.board,
+      orientation: "white",
+      turnMode: "auto",
+      format: "fen",
+    });
+    assert.equal(output.fen, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPPPPPP/RNBQKBNR w - - 0 1");
+  });
+
+  it("allows clearing a square to empty (null)", () => {
+    const board = createStartingBoard();
+    const updated = applyManualPieceEdit({
+      board,
+      lowConfidence: [{ row: 6, col: 4, bestCandidate: "P", score: 1000 }],
+      row: 6,
+      col: 4,
+      piece: null,
+    });
+
+    assert.equal(updated.board[6][4], null);
+    assert.deepEqual(updated.lowConfidence, []);
   });
 });

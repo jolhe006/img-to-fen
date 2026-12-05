@@ -309,11 +309,24 @@ body {
 }
 
 .board-square {
+  appearance: none;
+  border: none;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: clamp(1.1rem, 6vw, 1.8rem);
   user-select: none;
+  cursor: pointer;
+}
+
+.board-square:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.board-square.is-selected {
+  box-shadow: inset 0 0 0 3px var(--accent);
 }
 
 .board-square.is-light {
@@ -337,6 +350,65 @@ body {
 .piece-black {
   color: #0b1116;
   text-shadow: 0 0 2px rgba(255, 255, 255, 0.55);
+}
+
+.piece-palette {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.piece-palette[hidden] {
+  display: none;
+}
+
+.piece-palette-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.palette-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.palette-piece-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  padding: 6px 0;
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+
+.palette-piece-btn:hover,
+.palette-piece-btn:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.palette-empty {
+  width: 100%;
 }
 
 /* 6. Configuración */

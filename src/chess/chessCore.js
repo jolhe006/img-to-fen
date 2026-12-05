@@ -1,4 +1,5 @@
 const BOARD_SIZE = 8;
+const ALGEBRAIC_FILES = "abcdefgh";
 const ORIENTATION_WHITE = "white";
 const ORIENTATION_BLACK = "black";
 const VALID_ORIENTATIONS = new Set([ORIENTATION_WHITE, ORIENTATION_BLACK]);
@@ -159,6 +160,17 @@ export function detectOrientation(board) {
     orientBoardToCanonical(board, ORIENTATION_BLACK)
   );
   return blackBottomScore > whiteBottomScore ? ORIENTATION_BLACK : ORIENTATION_WHITE;
+}
+
+export function screenCoordsToAlgebraic(row, col, orientation = ORIENTATION_WHITE) {
+  validateOrientation(orientation);
+  if (!isInsideBoard(row, col)) {
+    throw new Error(`Coordenadas fuera de tablero: (${row}, ${col}).`);
+  }
+
+  const fileIndex = orientation === ORIENTATION_BLACK ? BOARD_SIZE - 1 - col : col;
+  const rankNumber = orientation === ORIENTATION_BLACK ? row + 1 : BOARD_SIZE - row;
+  return `${ALGEBRAIC_FILES[fileIndex]}${rankNumber}`;
 }
 
 function parseFenPlacement(fen) {
