@@ -74,6 +74,39 @@ describe("resolveConversionOutput", () => {
     );
     assert.equal(result.filename, "posicion.pgn");
   });
+  it("detects orientation automatically and includes visible orientation label", () => {
+    const rotated = [...createStartingBoard()].reverse().map((rank) => [...rank].reverse());
+    const result = resolveConversionOutput({
+      board: rotated,
+      orientation: "auto",
+      turnMode: "auto",
+      format: "fen",
+    });
+
+    assert.equal(result.resolvedOrientation, "black");
+    assert.equal(result.orientationLabel, "Orientación detectada: negras abajo");
+    assert.equal(
+      result.fen,
+      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1"
+    );
+  });
+
+  it("keeps manual orientation untouched when user picks it explicitly", () => {
+    const rotated = [...createStartingBoard()].reverse().map((rank) => [...rank].reverse());
+    const result = resolveConversionOutput({
+      board: rotated,
+      orientation: "white",
+      turnMode: "auto",
+      format: "fen",
+    });
+
+    assert.equal(result.resolvedOrientation, "white");
+    assert.equal(result.orientationLabel, "Orientación manual: blancas abajo");
+    assert.equal(
+      result.fen,
+      "RNBKQBNR/PPPPPPPP/8/8/8/8/pppppppp/rnbkqbnr w - - 0 1"
+    );
+  });
 });
 
 describe("pieceToUnicode", () => {

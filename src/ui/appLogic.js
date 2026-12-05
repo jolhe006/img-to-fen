@@ -1,6 +1,7 @@
 import {
   buildFen,
   buildPgn,
+  detectOrientation,
   lichessAnalysisUrl,
   lichessEditorUrl,
 } from "../chess/chessCore.js";
@@ -8,7 +9,7 @@ import {
 const IMAGE_MIME_PREFIX = "image/";
 const FORMAT_PGN = "pgn";
 const AUTO_VALUE = "auto";
-const DEFAULT_ORIENTATION = "white";
+const ORIENTATION_BLACK = "black";
 const DOWNLOAD_BASENAME = "posicion";
 
 const PIECE_UNICODE_MAP = {
@@ -36,8 +37,16 @@ export function validateImageFile(file) {
   return file;
 }
 
+function formatOrientationLabel(resolvedOrientation, configuredOrientation) {
+  const sideLabel = resolvedOrientation === ORIENTATION_BLACK ? "negras abajo" : "blancas abajo";
+  const prefix =
+    configuredOrientation === AUTO_VALUE ? "Orientación detectada" : "Orientación manual";
+  return `${prefix}: ${sideLabel}`;
+}
+
 export function resolveConversionOutput({ board, orientation, turnMode, format }) {
-  const resolvedOrientation = orientation === AUTO_VALUE ? DEFAULT_ORIENTATION : orientation;
+  const resolvedOrientation =
+    orientation === AUTO_VALUE ? detectOrientation(board) : orientation;
   const explicitTurn = turnMode === AUTO_VALUE ? undefined : turnMode;
   const fen = buildFen(board, resolvedOrientation, explicitTurn);
   const isPgn = format === FORMAT_PGN;
@@ -48,6 +57,8 @@ export function resolveConversionOutput({ board, orientation, turnMode, format }
     filename: `${DOWNLOAD_BASENAME}.${isPgn ? "pgn" : "fen"}`,
     analysisUrl: lichessAnalysisUrl(fen),
     editorUrl: lichessEditorUrl(fen),
+    resolvedOrientation,
+    orientationLabel: formatOrientationLabel(resolvedOrientation, orientation),
   };
 }
 

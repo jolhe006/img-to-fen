@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   boardToFenPlacement,
+  detectOrientation,
   detectTurn,
   buildFen,
   buildPgn,
@@ -58,6 +59,27 @@ describe("boardToFenPlacement", () => {
     const screenBoard = rotateBoard180(createAfterE4Board());
     const placement = boardToFenPlacement(screenBoard, "black");
     assert.equal(placement, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR");
+  });
+});
+
+describe("detectOrientation", () => {
+  it("detects white at the bottom for the starting position", () => {
+    assert.equal(detectOrientation(createStartingBoard()), "white");
+  });
+
+  it("detects black at the bottom when the same position is rotated 180 degrees", () => {
+    const rotated = rotateBoard180(createAfterE4Board());
+    const detected = detectOrientation(rotated);
+
+    assert.equal(detected, "black");
+    assert.equal(
+      buildFen(rotated, detected, "b"),
+      buildFen(createAfterE4Board(), "white", "b")
+    );
+  });
+
+  it("defaults to white on an empty board", () => {
+    assert.equal(detectOrientation(createEmptyBoard()), "white");
   });
 });
 

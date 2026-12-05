@@ -21,6 +21,7 @@ const elements = {
   indicatorConverted: document.getElementById("indicator-converted"),
   feedbackBanner: document.getElementById("feedback-banner"),
   lichessButton: document.getElementById("lichess-button"),
+  orientationStatus: document.getElementById("orientation-status"),
   resultOutput: document.getElementById("result-output"),
   copyButton: document.getElementById("copy-button"),
   downloadButton: document.getElementById("download-button"),
@@ -119,6 +120,8 @@ function updateOutputFromState() {
   });
 
   appState.currentOutput = resolved;
+  elements.orientationStatus.textContent = resolved.orientationLabel;
+  elements.orientationStatus.hidden = false;
   elements.resultOutput.value = resolved.output;
   elements.boardMeta.textContent = appState.detection
     ? `Tema ${appState.detection.theme}`
@@ -204,6 +207,8 @@ async function runPostConversionAction() {
 async function handleImageFile(file) {
   showFeedback("", "");
   setResultControlsEnabled(false);
+  elements.orientationStatus.hidden = true;
+  elements.orientationStatus.textContent = "";
   elements.resultOutput.value = "";
   setIndicatorState(elements.indicatorConverted, "idle");
 

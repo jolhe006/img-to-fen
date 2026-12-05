@@ -13,6 +13,15 @@ const LICHESS_ANALYSIS_BASE_URL = "https://lichess.org/analysis/";
 const LICHESS_EDITOR_BASE_URL = "https://lichess.org/editor/";
 const FEN_SPACE_REPLACEMENT = "_";
 
+const BLACK_KING_HOME_ROW = 0;
+const WHITE_KING_HOME_ROW = 7;
+const BLACK_PAWN_SIDE_MIN_ROW = 1;
+const BLACK_PAWN_SIDE_MAX_ROW = 3;
+const WHITE_PAWN_SIDE_MIN_ROW = 4;
+const WHITE_PAWN_SIDE_MAX_ROW = 6;
+const KING_HOME_RANK_SCORE = 4;
+const PAWN_HOME_SIDE_SCORE = 2;
+
 const KNIGHT_OFFSETS = [
   [-2, -1], [-2, 1], [-1, -2], [-1, 2],
   [1, -2], [1, 2], [2, -1], [2, 1],
@@ -119,6 +128,37 @@ export function boardToFenPlacement(board, orientation = ORIENTATION_WHITE) {
 
   const canonicalBoard = orientBoardToCanonical(board, orientation);
   return canonicalBoard.map(serializeRank).join("/");
+}
+
+function scoreCanonicalOrientation(canonicalBoard) {
+  let score = 0;
+
+  for (let row = 0; row < BOARD_SIZE; row += 1) {
+    for (let col = 0; col < BOARD_SIZE; col += 1) {
+      const piece = canonicalBoard[row][col];
+      if (piece === "K" && row === WHITE_KING_HOME_ROW) {
+        score += KING_HOME_RANK_SCORE;
+      } else if (piece === "k" && row === BLACK_KING_HOME_ROW) {
+        score += KING_HOME_RANK_SCORE;
+      } else if (piece === "P" && row >= WHITE_PAWN_SIDE_MIN_ROW && row <= WHITE_PAWN_SIDE_MAX_ROW) {
+        score += PAWN_HOME_SIDE_SCORE;
+      } else if (piece === "p" && row >= BLACK_PAWN_SIDE_MIN_ROW && row <= BLACK_PAWN_SIDE_MAX_ROW) {
+        score += PAWN_HOME_SIDE_SCORE;
+      }
+    }
+  }
+  return score;
+}
+
+export function detectOrientation(board) {
+  validateBoard(board);
+  const whiteBottomScore = scoreCanonicalOrientation(
+    orientBoardToCanonical(board, ORIENTATION_WHITE)
+  );
+  const blackBottomScore = scoreCanonicalOrientation(
+    orientBoardToCanonical(board, ORIENTATION_BLACK)
+  );
+  return blackBottomScore > whiteBottomScore ? ORIENTATION_BLACK : ORIENTATION_WHITE;
 }
 
 function parseFenPlacement(fen) {

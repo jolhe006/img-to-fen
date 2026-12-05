@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { buildFen } from "../src/chess/chessCore.js";
+import { buildFen, detectOrientation } from "../src/chess/chessCore.js";
 import { detectBoard } from "../src/vision/detectBoard.js";
 import { classifyBoard, TEMPLATE_PIECE_MAP } from "../src/vision/classifyBoard.js";
 import { decodeImageToImageData } from "./helpers/imageDecoder.js";
@@ -81,6 +81,29 @@ describe("classifyBoard", () => {
     ]);
     assert.ok(acceptedFens.has(fen), `Unexpected FEN for _9_pyr3: ${fen}`);
     assert.ok(lowConfidence.length >= 1, "Expected at least one low-confidence square on _9_pyr3");
+  });
+
+  it("automatically detects orientation on real white-bottom and black-bottom captures", () => {
+    const whiteCapture = path.join(FIXTURES_DIR, "Screenshot_20261122-200708_Duolingo_4_sy4g.png");
+    const blackCapture = path.join(FIXTURES_DIR, "Screenshot_20261122-194143_Duolingo_3_mlc9.png");
+
+    const whiteImg = decodeImageToImageData(whiteCapture);
+    const whiteBoard = classifyBoard(whiteImg, detectBoard(whiteImg), allTemplates).board;
+    const whiteOrientation = detectOrientation(whiteBoard);
+    assert.equal(whiteOrientation, "white");
+    assert.equal(
+      buildFen(whiteBoard, whiteOrientation),
+      "r4rk1/pq3ppp/4p3/7N/4P3/2b2P2/P4P1P/5RK1 w - - 0 1"
+    );
+
+    const blackImg = decodeImageToImageData(blackCapture);
+    const blackBoard = classifyBoard(blackImg, detectBoard(blackImg), allTemplates).board;
+    const blackOrientation = detectOrientation(blackBoard);
+    assert.equal(blackOrientation, "black");
+    assert.equal(
+      buildFen(blackBoard, blackOrientation),
+      "3r4/2k1pp1p/pN4p1/B6n/3P4/7P/PP3PP1/R4RK1 w - - 0 1"
+    );
   });
 
   it("marks pieces as doubtful when templates for their color are missing", () => {
