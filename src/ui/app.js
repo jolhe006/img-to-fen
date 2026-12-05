@@ -6,6 +6,7 @@ import {
   pieceToUnicode,
   formatLowConfidenceMessage,
 } from "./appLogic.js";
+import { loadConfig, saveConfig } from "./configStorage.js";
 import { loadBrowserTemplates } from "./templateLoader.js";
 
 const BOARD_SIZE = 8;
@@ -29,6 +30,7 @@ const elements = {
   configOrientation: document.getElementById("config-orientation"),
   configTurn: document.getElementById("config-turn"),
   configAction: document.getElementById("config-action"),
+  configAutoCopy: document.getElementById("config-auto-copy"),
 };
 
 const appState = {
@@ -59,9 +61,18 @@ function readConfig() {
   return {
     format: elements.configFormat.value,
     orientation: elements.configOrientation.value,
-    turnMode: elements.configTurn.value,
-    actionOnFinish: elements.configAction.value,
+    turn: elements.configTurn.value,
+    action: elements.configAction.value,
+    autoCopy: elements.configAutoCopy.checked,
   };
+}
+
+function applyConfigToControls(config) {
+  elements.configFormat.value = config.format;
+  elements.configOrientation.value = config.orientation;
+  elements.configTurn.value = config.turn;
+  elements.configAction.value = config.action;
+  elements.configAutoCopy.checked = config.autoCopy;
 }
 
 function setResultControlsEnabled(enabled) {
@@ -103,7 +114,7 @@ function updateOutputFromState() {
   const resolved = resolveConversionOutput({
     board: appState.board,
     orientation: config.orientation,
-    turnMode: config.turnMode,
+    turnMode: config.turn,
     format: config.format,
   });
 
@@ -179,11 +190,14 @@ function openInLichess() {
 }
 
 async function runPostConversionAction() {
-  const { actionOnFinish } = readConfig();
-  if (actionOnFinish === "copy") {
+  const { action, autoCopy } = readConfig();
+  if (autoCopy) {
     await copyCurrentOutput();
-  } else if (actionOnFinish === "lichess") {
+  }
+  if (action === "lichess") {
     openInLichess();
+  } else if (action === "editor" && appState.currentOutput) {
+    window.open(appState.currentOutput.editorUrl, "_blank", "noopener,noreferrer");
   }
 }
 
@@ -275,16 +289,29 @@ function wireUploadEvents() {
   });
 }
 
+function handleConfigChange() {
+  saveConfig(window.localStorage, readConfig());
+  updateOutputFromState();
+}
+
 function wireControls() {
   elements.lichessButton.addEventListener("click", openInLichess);
   elements.copyButton.addEventListener("click", copyCurrentOutput);
   elements.downloadButton.addEventListener("click", downloadCurrentOutput);
 
-  for (const select of [elements.configFormat, elements.configOrientation, elements.configTurn]) {
-    select.addEventListener("change", updateOutputFromState);
+  const configControls = [
+    elements.configFormat,
+    elements.configOrientation,
+    elements.configTurn,
+    elements.configAction,
+    elements.configAutoCopy,
+  ];
+  for (const control of configControls) {
+    control.addEventListener("change", handleConfigChange);
   }
 }
 
+applyConfigToControls(loadConfig(window.localStorage));
 renderBoard(null, []);
 wireUploadEvents();
 wireControls();

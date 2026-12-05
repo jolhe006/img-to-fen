@@ -7,7 +7,8 @@ import {
 
 const IMAGE_MIME_PREFIX = "image/";
 const FORMAT_PGN = "pgn";
-const TURN_MODE_AUTO = "auto";
+const AUTO_VALUE = "auto";
+const DEFAULT_ORIENTATION = "white";
 const DOWNLOAD_BASENAME = "posicion";
 
 const PIECE_UNICODE_MAP = {
@@ -36,8 +37,9 @@ export function validateImageFile(file) {
 }
 
 export function resolveConversionOutput({ board, orientation, turnMode, format }) {
-  const explicitTurn = turnMode === TURN_MODE_AUTO ? undefined : turnMode;
-  const fen = buildFen(board, orientation, explicitTurn);
+  const resolvedOrientation = orientation === AUTO_VALUE ? DEFAULT_ORIENTATION : orientation;
+  const explicitTurn = turnMode === AUTO_VALUE ? undefined : turnMode;
+  const fen = buildFen(board, resolvedOrientation, explicitTurn);
   const isPgn = format === FORMAT_PGN;
 
   return {

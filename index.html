@@ -95,7 +95,8 @@
           <label class="config-field">
             <span>Orientación</span>
             <select id="config-orientation">
-              <option value="white" selected>Blancas abajo</option>
+              <option value="auto" selected>Automática</option>
+              <option value="white">Blancas abajo</option>
               <option value="black">Negras abajo</option>
             </select>
           </label>
@@ -112,12 +113,17 @@
           <label class="config-field">
             <span>Al terminar</span>
             <select id="config-action">
-              <option value="none" selected>Solo mostrar</option>
-              <option value="copy">Copiar resultado</option>
+              <option value="show" selected>Solo mostrar</option>
               <option value="lichess">Abrir en Lichess</option>
+              <option value="editor">Abrir editor Lichess</option>
             </select>
           </label>
         </div>
+
+        <label class="config-toggle">
+          <input id="config-auto-copy" type="checkbox" />
+          <span>Copiar resultado automáticamente al terminar</span>
+        </label>
       </section>
     </main>
 
