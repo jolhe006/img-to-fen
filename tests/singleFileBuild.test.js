@@ -52,6 +52,11 @@ describe("buildSingleFileHtml", () => {
     const html = buildSingleFileHtml();
 
     assert.ok(html.includes("<style>"), "Expected inlined <style>");
+    assert.ok(
+      html.includes("grid-template-columns: repeat(8, minmax(0, 1fr));") &&
+        html.includes("grid-template-rows: repeat(8, minmax(0, 1fr));"),
+      "Board grid must lock all 8 rows and 8 columns to equal square tracks"
+    );
     assert.ok(!html.includes('type="module"'), "Single-file HTML must not rely on ES module CORS on file://");
     assert.ok(!html.includes('href="./src/ui/styles.css"'), "CSS must be inlined");
     assert.ok(!html.includes('src="./src/ui/app.js"'), "JS must be inlined");
