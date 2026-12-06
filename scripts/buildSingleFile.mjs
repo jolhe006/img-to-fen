@@ -81,20 +81,12 @@ function buildEmbeddedTemplateSets() {
   );
 }
 
-const APP_VERSION_PLACEHOLDER = "<!-- APP_VERSION -->";
-
-function readAppVersion() {
-  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "package.json"), "utf8"));
-  return pkg.version;
-}
-
 export function buildSingleFileHtml() {
   const htmlTemplate = fs.readFileSync(
     path.join(ROOT_DIR, "src/ui/index.template.html"),
     "utf8"
   );
   const css = fs.readFileSync(path.join(ROOT_DIR, "src/ui/styles.css"), "utf8");
-  const appVersion = readAppVersion();
   const embeddedTemplateSets = buildEmbeddedTemplateSets();
 
   const wrappedModules = MODULE_PATHS.map((moduleKey) => {
@@ -125,8 +117,7 @@ export function buildSingleFileHtml() {
 
   return htmlTemplate
     .replace("<!-- INLINE_STYLES -->", `<style>\n${css}\n    </style>`)
-    .replace("<!-- INLINE_SCRIPT -->", bundleScript)
-    .replaceAll(APP_VERSION_PLACEHOLDER, appVersion);
+    .replace("<!-- INLINE_SCRIPT -->", bundleScript);
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
