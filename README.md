@@ -4,10 +4,10 @@ PWA 100% cliente (sin backend y sin dependencias externas) que convierte una cap
 
 ## URL pública y despliegue (HTTPS)
 
-> **Estado del despliegue:** listo para publicar como sitio estático en la raíz del repositorio (`index.html`, `manifest.webmanifest`, `sw.js`, `icons/` y `.nojekyll`). Este entorno local no tiene credenciales de hosting configuradas, así que la URL pública quedará activa en cuanto subas el repo:
->
-> - **GitHub Pages:** sube el repositorio a GitHub y activa **Settings → Pages → Deploy from a branch (`master`, carpeta `/root`)**. La URL quedará en `https://<tu-usuario>.github.io/img-to-fen/`.
-> - **Netlify / Cloudflare Pages / Vercel:** arrastra la carpeta raíz del repo (o conecta el repositorio sin comando de build, usando `/` como directorio público).
+- **App en vivo (GitHub Pages):** https://jolhe006.github.io/img-to-fen/
+- **Repositorio:** https://github.com/jolhe006/img-to-fen
+
+El sitio se sirve directamente desde la raíz de la rama `main` (`index.html`, `manifest.webmanifest`, `sw.js`, `icons/` y `.nojekyll`) sin paso de build en el servidor. Para regenerar `index.html` tras editar `src/` o `templates/`, ejecuta `npm run build` antes de hacer `push`.
 
 ## Cómo instalar la PWA en el teléfono
 
