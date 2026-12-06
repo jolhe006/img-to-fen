@@ -1,4 +1,4 @@
-const CACHE_NAME = "img-to-fen-v2";
+const CACHE_NAME = "img-to-fen-v1.0.0";
 
 const PRECACHE_ASSETS = [
   "./",
