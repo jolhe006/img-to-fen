@@ -1,9 +1,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { decodeTemplateEntries } from "../src/ui/templateLoader.js";
 import { buildSingleFileHtml } from "../scripts/buildSingleFile.mjs";
 import { TEMPLATE_PIECE_MAP } from "../src/vision/classifyBoard.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PKG_VERSION = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, "../package.json"), "utf8")
+).version;
 
 describe("decodeTemplateEntries", () => {
   it("decodes all provided template data URLs without external fetch", async () => {
@@ -67,5 +75,16 @@ describe("buildSingleFileHtml", () => {
         `Expected embedded base64 template for ${templateName}`
       );
     }
+  });
+
+  it("renders a minimal footer starting with the package version", () => {
+    const html = buildSingleFileHtml();
+
+    assert.ok(html.includes('<footer class="app-footer">'), "Expected minimal app footer");
+    assert.ok(
+      html.includes(`<span id="app-version">v${PKG_VERSION}</span>`),
+      `Expected footer to display v${PKG_VERSION}`
+    );
+    assert.ok(!html.includes("<!-- APP_VERSION -->"), "Version placeholder must be replaced");
   });
 });
