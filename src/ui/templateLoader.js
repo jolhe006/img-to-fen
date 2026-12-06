@@ -1,5 +1,6 @@
 const TEMPLATE_DECODE_TIMEOUT_MS = 2000;
-let cachedTemplatesPromise = null;
+const DEFAULT_TEMPLATE_SET = "duolingo";
+const cachedTemplatesBySet = new Map();
 
 function decodeDataUrlInBrowser(dataUrl) {
   return new Promise((resolve, reject) => {
@@ -57,10 +58,12 @@ export async function decodeTemplateEntries(
   return { templates, failedTemplates };
 }
 
-export function loadBrowserTemplates() {
-  if (!cachedTemplatesPromise) {
-    const embedded = globalThis.EMBEDDED_TEMPLATES ?? {};
-    cachedTemplatesPromise = decodeTemplateEntries(embedded);
+export function loadBrowserTemplates(templateSet = DEFAULT_TEMPLATE_SET) {
+  if (!cachedTemplatesBySet.has(templateSet)) {
+    const embeddedSets = globalThis.EMBEDDED_TEMPLATE_SETS;
+    const embedded =
+      embeddedSets?.[templateSet] ?? globalThis.EMBEDDED_TEMPLATES ?? {};
+    cachedTemplatesBySet.set(templateSet, decodeTemplateEntries(embedded));
   }
-  return cachedTemplatesPromise;
+  return cachedTemplatesBySet.get(templateSet);
 }

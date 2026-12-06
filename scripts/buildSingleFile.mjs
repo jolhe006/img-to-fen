@@ -54,10 +54,15 @@ function transpileModuleForBundle(moduleKey, source) {
   return `  __modules["${moduleKey}"] = function (exports) {\n${transformed}\n${exportLines}\n  };`;
 }
 
-function buildEmbeddedTemplatesObject() {
+const TEMPLATE_SET_DIRS = {
+  duolingo: "templates",
+  classic: "templates/classic",
+};
+
+function buildTemplatesObjectFromDir(relativeDir) {
   const embedded = {};
   for (const templateName of Object.keys(TEMPLATE_PIECE_MAP)) {
-    const filePath = path.join(ROOT_DIR, "templates", `${templateName}.png`);
+    const filePath = path.join(ROOT_DIR, relativeDir, `${templateName}.png`);
     if (!fs.existsSync(filePath)) {
       continue;
     }
@@ -67,13 +72,22 @@ function buildEmbeddedTemplatesObject() {
   return embedded;
 }
 
+function buildEmbeddedTemplateSets() {
+  return Object.fromEntries(
+    Object.entries(TEMPLATE_SET_DIRS).map(([setName, dir]) => [
+      setName,
+      buildTemplatesObjectFromDir(dir),
+    ])
+  );
+}
+
 export function buildSingleFileHtml() {
   const htmlTemplate = fs.readFileSync(
     path.join(ROOT_DIR, "src/ui/index.template.html"),
     "utf8"
   );
   const css = fs.readFileSync(path.join(ROOT_DIR, "src/ui/styles.css"), "utf8");
-  const embeddedTemplates = buildEmbeddedTemplatesObject();
+  const embeddedTemplateSets = buildEmbeddedTemplateSets();
 
   const wrappedModules = MODULE_PATHS.map((moduleKey) => {
     const source = fs.readFileSync(path.join(ROOT_DIR, moduleKey), "utf8");
@@ -83,7 +97,8 @@ export function buildSingleFileHtml() {
   const bundleScript = [
     "<script>",
     "(function () {",
-    `  globalThis.EMBEDDED_TEMPLATES = ${JSON.stringify(embeddedTemplates, null, 2)};`,
+    `  globalThis.EMBEDDED_TEMPLATE_SETS = ${JSON.stringify(embeddedTemplateSets, null, 2)};`,
+    "  globalThis.EMBEDDED_TEMPLATES = globalThis.EMBEDDED_TEMPLATE_SETS.duolingo;",
     "  const __modules = Object.create(null);",
     "  const __cache = Object.create(null);",
     "  function __require(id) {",

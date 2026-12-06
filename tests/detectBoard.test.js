@@ -79,4 +79,18 @@ describe("detectBoard", () => {
       );
     });
   }
+
+  it("detects wood theme and skips left evaluation bar in wood_chess_1.jpg", () => {
+    const imageData = decodeImageToImageData(path.join(FIXTURES_DIR, "wood_chess_1.jpg"));
+    const detected = detectBoard(imageData);
+
+    assert.equal(detected.theme, "madera");
+    assert.equal(detected.templateSet, "classic");
+    assert.equal(detected.pieceMaskMode, "color-distance");
+    assert.ok(detected.left >= 45 && detected.left <= 58, `Unexpected left=${detected.left}`);
+    assert.ok(
+      Math.abs(detected.squareSize - 121.5) <= 2,
+      `Expected squareSize ~121.5, got ${detected.squareSize}`
+    );
+  });
 });

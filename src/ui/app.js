@@ -336,7 +336,7 @@ async function handleImageFile(file) {
 
     setIndicatorState(elements.indicatorConverted, "loading");
     const detection = detectBoard(imageData);
-    const { templates, failedTemplates } = await loadBrowserTemplates();
+    const { templates, failedTemplates } = await loadBrowserTemplates(detection.templateSet);
     const { board, lowConfidence } = classifyBoard(canvas, detection, templates);
 
     appState.detection = detection;

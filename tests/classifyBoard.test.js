@@ -12,10 +12,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.resolve(__dirname, "../fixtures");
 const TEMPLATES_DIR = path.resolve(__dirname, "../templates");
 
-function loadAllTemplates() {
+function loadTemplatesFromDir(dirPath) {
   const templates = {};
   for (const templateName of Object.keys(TEMPLATE_PIECE_MAP)) {
-    const filePath = path.join(TEMPLATES_DIR, `${templateName}.png`);
+    const filePath = path.join(dirPath, `${templateName}.png`);
     templates[templateName] = decodeImageToImageData(filePath);
   }
   return templates;
@@ -55,7 +55,8 @@ const EXACT_FIXTURES = [
 ];
 
 describe("classifyBoard", () => {
-  const allTemplates = loadAllTemplates();
+  const allTemplates = loadTemplatesFromDir(TEMPLATES_DIR);
+  const classicTemplates = loadTemplatesFromDir(path.join(TEMPLATES_DIR, "classic"));
 
   for (const fixture of EXACT_FIXTURES) {
     it(`classifies all 64 squares to match EXPECTED_FEN for ${fixture.file}`, () => {
@@ -104,6 +105,28 @@ describe("classifyBoard", () => {
       buildFen(blackBoard, blackOrientation),
       "3r4/2k1pp1p/pN4p1/B6n/3P4/7P/PP3PP1/R4RK1 w - - 0 1"
     );
+  });
+
+  it("classifies light wood board with left eval bar (wood_chess_1.jpg) accurately", () => {
+    const imageData = decodeImageToImageData(path.join(FIXTURES_DIR, "wood_chess_1.jpg"));
+    const detection = detectBoard(imageData);
+    const { board, lowConfidence } = classifyBoard(imageData, detection, classicTemplates);
+    const orientation = detectOrientation(board);
+    const fen = buildFen(board, orientation);
+
+    assert.equal(orientation, "black");
+    // a8 (row 7, col 7) has a bright video overlay icon on top of the black rook, so flagging it doubtful is valid.
+    const acceptedFens = new Set([
+      "rn1qkb1r/ppp1pppp/5n2/3p1b2/3P4/P4N2/1PP1PPPP/RNBQKBR1 w - - 0 1",
+      "?n1qkb1r/ppp1pppp/5n2/3p1b2/3P4/P4N2/1PP1PPPP/RNBQKBR1 w - - 0 1",
+    ]);
+    assert.ok(acceptedFens.has(fen), `Unexpected FEN for wood_chess_1.jpg: ${fen}`);
+    if (fen.startsWith("?")) {
+      assert.ok(
+        lowConfidence.some((entry) => entry.row === 7 && entry.col === 7),
+        "Expected occluded a8 square (7,7) to be reported in lowConfidence"
+      );
+    }
   });
 
   it("marks pieces as doubtful when templates for their color are missing", () => {

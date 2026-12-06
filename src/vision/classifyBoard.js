@@ -1,6 +1,8 @@
 const BOARD_SIZE = 8;
 const RGBA_CHANNELS = 4;
 const RGB_CHANNELS = 3;
+const ALPHA_CHANNEL_OFFSET = 3;
+const OPAQUE_ALPHA = 255;
 
 const NORMALIZED_CELL_SIZE = 104;
 const CENTRE_CROP_SIZE = 72;
@@ -10,9 +12,14 @@ const HALF_CENTRE_SIZE = CENTRE_CROP_SIZE / 2;
 
 const CORNER_SAMPLE_SIZE = 10;
 const CORNER_BACKGROUND_PERCENTILE = 0.25;
+const CORNER_MEDIAN_PERCENTILE = 0.5;
 const HIGHLIGHT_THRESHOLD_OFFSET = 15;
 const MIN_PIECE_PIXEL_RATIO = 0.03;
 const WHITE_PIECE_BRIGHTNESS_THRESHOLD = 150;
+// On light boards, black pieces average ~12-56 brightness while white pieces (with black outlines) average ~98-190.
+const WHITE_PIECE_COLOR_DISTANCE_BRIGHTNESS = 78;
+const MASK_MODE_COLOR_DISTANCE = "color-distance";
+const COLOR_DISTANCE_MAX_SIGNAL = 255;
 
 const SHIFT_SEARCH_TRIGGER_MSE = 600;
 const COARSE_SHIFT_LIMIT_HALF = 8;
@@ -23,6 +30,7 @@ const TOP_REFINEMENT_COUNT = 2;
 
 const MAX_ACCEPTABLE_MSE = 4000;
 const MIN_CONFIDENCE_RATIO = 1.25;
+const SCORE_ROUNDING_FACTOR = 10;
 const DOUBTFUL_PIECE_SYMBOL = "?";
 
 export const TEMPLATE_PIECE_MAP = {
@@ -61,6 +69,13 @@ function pixelBrightness(rgba, offset) {
   return (rgba[offset] + rgba[offset + 1] + rgba[offset + 2]) / RGB_CHANNELS;
 }
 
+function colorDistance(rgba, offset, targetRgb) {
+  const dr = rgba[offset] - targetRgb[0];
+  const dg = rgba[offset + 1] - targetRgb[1];
+  const db = rgba[offset + 2] - targetRgb[2];
+  return Math.hypot(dr, dg, db);
+}
+
 function sampleBilinearChannel(data, width, x0, y0, x1, y1, fx, fy, channel) {
   const topLeft = data[(y0 * width + x0) * RGBA_CHANNELS + channel];
   const topRight = data[(y0 * width + x1) * RGBA_CHANNELS + channel];
@@ -78,24 +93,24 @@ function resizeCellToNormalized(imageData, x0, y0, x1, y1) {
   const output = new Uint8ClampedArray(NORMALIZED_CELL_SIZE * NORMALIZED_CELL_SIZE * RGBA_CHANNELS);
 
   for (let dstY = 0; dstY < NORMALIZED_CELL_SIZE; dstY += 1) {
-    const srcYf = y0 + ((dstY + 0.5) * srcHeight) / NORMALIZED_CELL_SIZE - 0.5;
-    const sy0 = clamp(Math.floor(srcYf), 0, imageData.height - 1);
-    const sy1 = clamp(sy0 + 1, 0, imageData.height - 1);
-    const fy = clamp(srcYf - sy0, 0, 1);
+    const sourceY = y0 + ((dstY + 0.5) * srcHeight) / NORMALIZED_CELL_SIZE - 0.5;
+    const yFloor = clamp(Math.floor(sourceY), y0, y1 - 1);
+    const yCeil = clamp(yFloor + 1, y0, y1 - 1);
+    const yWeight = clamp(sourceY - yFloor, 0, 1);
 
     for (let dstX = 0; dstX < NORMALIZED_CELL_SIZE; dstX += 1) {
-      const srcXf = x0 + ((dstX + 0.5) * srcWidth) / NORMALIZED_CELL_SIZE - 0.5;
-      const sx0 = clamp(Math.floor(srcXf), 0, imageData.width - 1);
-      const sx1 = clamp(sx0 + 1, 0, imageData.width - 1);
-      const fx = clamp(srcXf - sx0, 0, 1);
+      const sourceX = x0 + ((dstX + 0.5) * srcWidth) / NORMALIZED_CELL_SIZE - 0.5;
+      const xFloor = clamp(Math.floor(sourceX), x0, x1 - 1);
+      const xCeil = clamp(xFloor + 1, x0, x1 - 1);
+      const xWeight = clamp(sourceX - xFloor, 0, 1);
       const dstIdx = (dstY * NORMALIZED_CELL_SIZE + dstX) * RGBA_CHANNELS;
 
       for (let channel = 0; channel < RGB_CHANNELS; channel += 1) {
         output[dstIdx + channel] = sampleBilinearChannel(
-          imageData.data, imageData.width, sx0, sy0, sx1, sy1, fx, fy, channel
+          imageData.data, imageData.width, xFloor, yFloor, xCeil, yCeil, xWeight, yWeight, channel
         );
       }
-      output[dstIdx + 3] = 255;
+      output[dstIdx + ALPHA_CHANNEL_OFFSET] = OPAQUE_ALPHA;
     }
   }
   return output;
@@ -111,39 +126,59 @@ function computePercentile(sortedValues, percentile) {
   return sortedValues[lower] + (sortedValues[upper] - sortedValues[lower]) * (index - lower);
 }
 
+function getCornerOrigins() {
+  const far = NORMALIZED_CELL_SIZE - CORNER_SAMPLE_SIZE;
+  return [[0, 0], [far, 0], [0, far], [far, far]];
+}
+
 function measureCornerBackgroundBrightness(cellRgba) {
   const brightnessSamples = [];
-  const cornerOrigins = [
-    [0, 0],
-    [NORMALIZED_CELL_SIZE - CORNER_SAMPLE_SIZE, 0],
-    [0, NORMALIZED_CELL_SIZE - CORNER_SAMPLE_SIZE],
-    [NORMALIZED_CELL_SIZE - CORNER_SAMPLE_SIZE, NORMALIZED_CELL_SIZE - CORNER_SAMPLE_SIZE],
-  ];
-
-  for (const [startX, startY] of cornerOrigins) {
+  for (const [startX, startY] of getCornerOrigins()) {
     for (let y = startY; y < startY + CORNER_SAMPLE_SIZE; y += 1) {
       for (let x = startX; x < startX + CORNER_SAMPLE_SIZE; x += 1) {
-        const offset = (y * NORMALIZED_CELL_SIZE + x) * RGBA_CHANNELS;
-        brightnessSamples.push(pixelBrightness(cellRgba, offset));
+        brightnessSamples.push(pixelBrightness(cellRgba, (y * NORMALIZED_CELL_SIZE + x) * RGBA_CHANNELS));
       }
     }
   }
-
   brightnessSamples.sort((a, b) => a - b);
   return computePercentile(brightnessSamples, CORNER_BACKGROUND_PERCENTILE);
 }
 
-function measureCentrePieceStats(cellRgba, localThreshold) {
+function measureCornerBackgroundRgb(cellRgba) {
+  const reds = [];
+  const greens = [];
+  const blues = [];
+  for (const [startX, startY] of getCornerOrigins()) {
+    for (let y = startY; y < startY + CORNER_SAMPLE_SIZE; y += 1) {
+      for (let x = startX; x < startX + CORNER_SAMPLE_SIZE; x += 1) {
+        const offset = (y * NORMALIZED_CELL_SIZE + x) * RGBA_CHANNELS;
+        reds.push(cellRgba[offset]);
+        greens.push(cellRgba[offset + 1]);
+        blues.push(cellRgba[offset + 2]);
+      }
+    }
+  }
+  reds.sort((a, b) => a - b);
+  greens.sort((a, b) => a - b);
+  blues.sort((a, b) => a - b);
+  return [
+    computePercentile(reds, CORNER_MEDIAN_PERCENTILE),
+    computePercentile(greens, CORNER_MEDIAN_PERCENTILE),
+    computePercentile(blues, CORNER_MEDIAN_PERCENTILE),
+  ];
+}
+
+function measureCentreStats(cellRgba, isPiecePixel) {
   let piecePixelCount = 0;
   let brightnessSum = 0;
   const totalPixels = CENTRE_CROP_SIZE * CENTRE_CROP_SIZE;
 
   for (let y = CENTRE_OFFSET; y < CENTRE_OFFSET + CENTRE_CROP_SIZE; y += 1) {
     for (let x = CENTRE_OFFSET; x < CENTRE_OFFSET + CENTRE_CROP_SIZE; x += 1) {
-      const brightness = pixelBrightness(cellRgba, (y * NORMALIZED_CELL_SIZE + x) * RGBA_CHANNELS);
-      if (brightness > localThreshold) {
+      const offset = (y * NORMALIZED_CELL_SIZE + x) * RGBA_CHANNELS;
+      if (isPiecePixel(offset)) {
         piecePixelCount += 1;
-        brightnessSum += brightness;
+        brightnessSum += pixelBrightness(cellRgba, offset);
       }
     }
   }
@@ -159,6 +194,19 @@ function buildMaskedGrayscale(rgba, size, threshold) {
   for (let i = 0; i < gray.length; i += 1) {
     const brightness = pixelBrightness(rgba, i * RGBA_CHANNELS);
     gray[i] = brightness > threshold ? brightness : 0;
+  }
+  return gray;
+}
+
+function buildColorDistanceGrayscale(rgba, size, bgRgb, threshold, isWhite) {
+  const gray = new Float32Array(size * size);
+  for (let i = 0; i < gray.length; i += 1) {
+    const offset = i * RGBA_CHANNELS;
+    if (colorDistance(rgba, offset, bgRgb) > threshold) {
+      const brightness = pixelBrightness(rgba, offset);
+      // Invert dark pieces so both white and black silhouettes produce high positive signal vs 0 background.
+      gray[i] = isWhite ? brightness : COLOR_DISTANCE_MAX_SIGNAL - brightness;
+    }
   }
   return gray;
 }
@@ -183,29 +231,37 @@ function downsampleHalf(gray, size) {
   return half;
 }
 
-function prepareTemplates(templateImages, themeThreshold) {
+function prepareTemplates(templateImages, detection) {
+  const { pieceBrightnessThreshold, pieceMaskMode } = detection;
+  const isColorDistance = pieceMaskMode === MASK_MODE_COLOR_DISTANCE;
   const prepared = [];
+
   for (const [key, source] of Object.entries(templateImages ?? {})) {
     if (!source) {
       continue;
     }
     const letter = TEMPLATE_PIECE_MAP[key] ?? key;
+    const isWhite = letter === letter.toUpperCase();
     const imageData = extractImageData(source);
     const cellRgba =
       imageData.width === NORMALIZED_CELL_SIZE && imageData.height === NORMALIZED_CELL_SIZE
         ? imageData.data
         : resizeCellToNormalized(imageData, 0, 0, imageData.width, imageData.height);
 
-    const grayFullCell = buildMaskedGrayscale(cellRgba, NORMALIZED_CELL_SIZE, themeThreshold);
+    const grayFullCell = isColorDistance
+      ? buildColorDistanceGrayscale(
+          cellRgba,
+          NORMALIZED_CELL_SIZE,
+          measureCornerBackgroundRgb(cellRgba),
+          pieceBrightnessThreshold,
+          isWhite
+        )
+      : buildMaskedGrayscale(cellRgba, NORMALIZED_CELL_SIZE, pieceBrightnessThreshold);
+
     const full = cropGrayscale(
       grayFullCell, NORMALIZED_CELL_SIZE, CENTRE_OFFSET, CENTRE_OFFSET, CENTRE_CROP_SIZE
     );
-    prepared.push({
-      letter,
-      isWhite: letter === letter.toUpperCase(),
-      full,
-      half: downsampleHalf(full, CENTRE_CROP_SIZE),
-    });
+    prepared.push({ letter, isWhite, full, half: downsampleHalf(full, CENTRE_CROP_SIZE) });
   }
   return prepared;
 }
@@ -265,22 +321,7 @@ function searchFineFullRes(grayCell, template, centerDx, centerDy) {
   return { mse: bestMse, letter: template.letter };
 }
 
-function matchCandidateTemplates(grayCell, candidates) {
-  const centreScores = candidates
-    .map((template) => ({
-      mse: computeShiftedMse(grayCell, NORMALIZED_CELL_SIZE, template.full, CENTRE_CROP_SIZE, 0, 0),
-      letter: template.letter,
-    }))
-    .sort((a, b) => a.mse - b.mse);
-
-  if (centreScores[0].mse < SHIFT_SEARCH_TRIGGER_MSE) {
-    return {
-      bestLetter: centreScores[0].letter,
-      bestMse: centreScores[0].mse,
-      secondMse: centreScores[1]?.mse ?? Number.POSITIVE_INFINITY,
-    };
-  }
-
+function runCoarseToFineSearch(grayCell, candidates) {
   const grayHalf = downsampleHalf(grayCell, NORMALIZED_CELL_SIZE);
   const coarseTop = candidates
     .map((template) => searchCoarseHalfRes(grayHalf, template))
@@ -298,8 +339,26 @@ function matchCandidateTemplates(grayCell, candidates) {
   };
 }
 
+function matchCandidateTemplates(grayCell, candidates) {
+  const centreScores = candidates
+    .map((template) => ({
+      mse: computeShiftedMse(grayCell, NORMALIZED_CELL_SIZE, template.full, CENTRE_CROP_SIZE, 0, 0),
+      letter: template.letter,
+    }))
+    .sort((a, b) => a.mse - b.mse);
+
+  if (centreScores[0].mse < SHIFT_SEARCH_TRIGGER_MSE) {
+    return {
+      bestLetter: centreScores[0].letter,
+      bestMse: centreScores[0].mse,
+      secondMse: centreScores[1]?.mse ?? Number.POSITIVE_INFINITY,
+    };
+  }
+  return runCoarseToFineSearch(grayCell, candidates);
+}
+
 function evaluateCandidateConfidence(row, col, { bestLetter, bestMse, secondMse }) {
-  const score = Math.round(bestMse * 10) / 10;
+  const score = Math.round(bestMse * SCORE_ROUNDING_FACTOR) / SCORE_ROUNDING_FACTOR;
 
   if (bestMse > MAX_ACCEPTABLE_MSE) {
     return {
@@ -316,8 +375,42 @@ function evaluateCandidateConfidence(row, col, { bestLetter, bestMse, secondMse 
   return { piece: bestLetter, lowConfidenceEntry: null };
 }
 
+function extractSquareSignal(cellRgba, detection) {
+  const { pieceBrightnessThreshold, pieceMaskMode } = detection;
+
+  if (pieceMaskMode === MASK_MODE_COLOR_DISTANCE) {
+    const bgRgb = measureCornerBackgroundRgb(cellRgba);
+    const stats = measureCentreStats(
+      cellRgba,
+      (offset) => colorDistance(cellRgba, offset, bgRgb) > pieceBrightnessThreshold
+    );
+    const isWhite = stats.meanBrightness > WHITE_PIECE_COLOR_DISTANCE_BRIGHTNESS;
+    return {
+      pixelRatio: stats.pixelRatio,
+      isWhite,
+      buildGray: () =>
+        buildColorDistanceGrayscale(cellRgba, NORMALIZED_CELL_SIZE, bgRgb, pieceBrightnessThreshold, isWhite),
+    };
+  }
+
+  const backgroundBrightness = measureCornerBackgroundBrightness(cellRgba);
+  const localThreshold =
+    backgroundBrightness > pieceBrightnessThreshold
+      ? backgroundBrightness + HIGHLIGHT_THRESHOLD_OFFSET
+      : pieceBrightnessThreshold;
+  const stats = measureCentreStats(
+    cellRgba,
+    (offset) => pixelBrightness(cellRgba, offset) > localThreshold
+  );
+  return {
+    pixelRatio: stats.pixelRatio,
+    isWhite: stats.meanBrightness > WHITE_PIECE_BRIGHTNESS_THRESHOLD,
+    buildGray: () => buildMaskedGrayscale(cellRgba, NORMALIZED_CELL_SIZE, localThreshold),
+  };
+}
+
 function classifySingleSquare(imageData, row, col, detection, preparedTemplates) {
-  const { left, top, squareSize, pieceBrightnessThreshold } = detection;
+  const { left, top, squareSize } = detection;
   const x0 = clamp(Math.round(left + col * squareSize), 0, imageData.width);
   const y0 = clamp(Math.round(top + row * squareSize), 0, imageData.height);
   const x1 = clamp(Math.round(left + (col + 1) * squareSize), 0, imageData.width);
@@ -328,19 +421,12 @@ function classifySingleSquare(imageData, row, col, detection, preparedTemplates)
   }
 
   const cellRgba = resizeCellToNormalized(imageData, x0, y0, x1, y1);
-  const backgroundBrightness = measureCornerBackgroundBrightness(cellRgba);
-  const localThreshold =
-    backgroundBrightness > pieceBrightnessThreshold
-      ? backgroundBrightness + HIGHLIGHT_THRESHOLD_OFFSET
-      : pieceBrightnessThreshold;
-
-  const { pixelRatio, meanBrightness } = measureCentrePieceStats(cellRgba, localThreshold);
-  if (pixelRatio < MIN_PIECE_PIXEL_RATIO) {
+  const signal = extractSquareSignal(cellRgba, detection);
+  if (signal.pixelRatio < MIN_PIECE_PIXEL_RATIO) {
     return { piece: null, lowConfidenceEntry: null };
   }
 
-  const isWhite = meanBrightness > WHITE_PIECE_BRIGHTNESS_THRESHOLD;
-  const candidates = preparedTemplates.filter((template) => template.isWhite === isWhite);
+  const candidates = preparedTemplates.filter((template) => template.isWhite === signal.isWhite);
   if (candidates.length === 0) {
     return {
       piece: DOUBTFUL_PIECE_SYMBOL,
@@ -348,14 +434,13 @@ function classifySingleSquare(imageData, row, col, detection, preparedTemplates)
     };
   }
 
-  const grayCell = buildMaskedGrayscale(cellRgba, NORMALIZED_CELL_SIZE, localThreshold);
-  const matchResult = matchCandidateTemplates(grayCell, candidates);
+  const matchResult = matchCandidateTemplates(signal.buildGray(), candidates);
   return evaluateCandidateConfidence(row, col, matchResult);
 }
 
 export function classifyBoard(canvas, detection, templateImages) {
   const imageData = extractImageData(canvas);
-  const preparedTemplates = prepareTemplates(templateImages, detection.pieceBrightnessThreshold);
+  const preparedTemplates = prepareTemplates(templateImages, detection);
   const board = [];
   const lowConfidence = [];
 

@@ -5,6 +5,7 @@ const COLOR_DISTANCE_THRESHOLD_SQ = COLOR_DISTANCE_THRESHOLD * COLOR_DISTANCE_TH
 const MIN_ROW_SQUARE_COLOR_RATIO = 0.15;
 const MIN_VALID_BOARD_ROWS = 100;
 const MAX_ROW_GAP_IN_SEGMENT = 5;
+const MAX_FULL_WIDTH_EDGE_MARGIN = 4;
 
 export const BOARD_THEMES = [
   {
@@ -13,6 +14,8 @@ export const BOARD_THEMES = [
     lightSquare: [35, 52, 59],
     // Above 75 avoids counting highlighted squares (~80 brightness) as pieces.
     pieceBrightnessThreshold: 75,
+    pieceMaskMode: "brightness",
+    templateSet: "duolingo",
   },
   {
     name: "vino",
@@ -20,6 +23,17 @@ export const BOARD_THEMES = [
     lightSquare: [49, 37, 41],
     // Black pieces in the wine theme drop to ~65 brightness, so 55 separates them cleanly.
     pieceBrightnessThreshold: 55,
+    pieceMaskMode: "brightness",
+    templateSet: "duolingo",
+  },
+  {
+    name: "madera",
+    darkSquare: [181, 136, 99],
+    lightSquare: [240, 217, 181],
+    // Light board: pieces are separated by RGB distance from each square's corner background.
+    pieceBrightnessThreshold: 45,
+    pieceMaskMode: "color-distance",
+    templateSet: "classic",
   },
 ];
 
@@ -81,30 +95,90 @@ function findMatchingBoardRows(imageData, theme) {
   return validRows;
 }
 
-function findLongestContiguousSegment(rows) {
-  let bestStart = rows[0];
-  let bestEnd = rows[0];
-  let currentStart = rows[0];
-  let prevRow = rows[0];
+function findMatchingBoardColumns(imageData, theme, top, bottom) {
+  const { width, data } = imageData;
+  const bandHeight = bottom - top + 1;
+  const minMatchingPixels = bandHeight * MIN_ROW_SQUARE_COLOR_RATIO;
+  const validCols = [];
 
-  for (let i = 1; i < rows.length; i += 1) {
-    const row = rows[i];
-    if (row - prevRow > MAX_ROW_GAP_IN_SEGMENT) {
-      if (prevRow - currentStart > bestEnd - bestStart) {
-        bestStart = currentStart;
-        bestEnd = prevRow;
+  for (let x = 0; x < width; x += 1) {
+    let darkCount = 0;
+    let lightCount = 0;
+
+    for (let y = top; y <= bottom; y += 1) {
+      const idx = (y * width + x) * RGBA_CHANNELS;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+
+      if (isColorClose(r, g, b, theme.darkSquare)) {
+        darkCount += 1;
       }
-      currentStart = row;
+      if (isColorClose(r, g, b, theme.lightSquare)) {
+        lightCount += 1;
+      }
     }
-    prevRow = row;
+
+    // A heavily occupied file can temporarily hide one square color, while sidebars/eval bars match neither.
+    if (darkCount + lightCount > minMatchingPixels) {
+      validCols.push(x);
+    }
   }
 
-  if (prevRow - currentStart > bestEnd - bestStart) {
+  return validCols;
+}
+
+function findLongestContiguousSegment(indices) {
+  let bestStart = indices[0];
+  let bestEnd = indices[0];
+  let currentStart = indices[0];
+  let prev = indices[0];
+
+  for (let i = 1; i < indices.length; i += 1) {
+    const value = indices[i];
+    if (value - prev > MAX_ROW_GAP_IN_SEGMENT) {
+      if (prev - currentStart > bestEnd - bestStart) {
+        bestStart = currentStart;
+        bestEnd = prev;
+      }
+      currentStart = value;
+    }
+    prev = value;
+  }
+
+  if (prev - currentStart > bestEnd - bestStart) {
     bestStart = currentStart;
-    bestEnd = prevRow;
+    bestEnd = prev;
   }
 
-  return { top: bestStart, bottom: bestEnd };
+  return { start: bestStart, end: bestEnd };
+}
+
+function resolveHorizontalBounds(imageData, theme, top, bottom) {
+  const validCols = findMatchingBoardColumns(imageData, theme, top, bottom);
+  if (validCols.length < MIN_VALID_BOARD_ROWS) {
+    return { left: 0, right: imageData.width - 1 };
+  }
+  const { start, end } = findLongestContiguousSegment(validCols);
+  const touchesFullWidth =
+    start <= MAX_FULL_WIDTH_EDGE_MARGIN &&
+    imageData.width - 1 - end <= MAX_FULL_WIDTH_EDGE_MARGIN;
+
+  return touchesFullWidth
+    ? { left: 0, right: imageData.width - 1 }
+    : { left: start, right: end };
+}
+
+function extendTopAcrossCrowdedRank(validRows, segmentTop, squareSize) {
+  let top = segmentTop;
+  // A crowded first rank (7+ pieces or highlights) can create a gap up to one square tall.
+  for (let i = validRows.length - 1; i >= 0; i -= 1) {
+    const row = validRows[i];
+    if (row < top && top - row <= squareSize) {
+      top = row;
+    }
+  }
+  return top;
 }
 
 export function detectBoard(imageData) {
@@ -116,18 +190,23 @@ export function detectBoard(imageData) {
       continue;
     }
 
-    const { top, bottom } = findLongestContiguousSegment(validRows);
-    const squareSize = imageData.width / BOARD_SQUARES_PER_SIDE;
+    const { start: rawTop, end: bottom } = findLongestContiguousSegment(validRows);
+    const { left, right } = resolveHorizontalBounds(imageData, theme, rawTop, bottom);
+    const squareSize = (right - left + 1) / BOARD_SQUARES_PER_SIDE;
+    const top = extendTopAcrossCrowdedRank(validRows, rawTop, squareSize);
     const verticalSquareSize = (bottom - top + 1) / BOARD_SQUARES_PER_SIDE;
 
     return {
-      left: 0,
+      left,
+      right,
       top,
       bottom,
       squareSize,
       verticalSquareSize,
       theme: theme.name,
       pieceBrightnessThreshold: theme.pieceBrightnessThreshold,
+      pieceMaskMode: theme.pieceMaskMode,
+      templateSet: theme.templateSet,
     };
   }
 
