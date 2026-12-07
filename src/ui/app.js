@@ -8,6 +8,7 @@ import {
   pieceToUnicode,
   formatLowConfidenceMessage,
   applyManualPieceEdit,
+  readImageFromClipboard,
 } from "./appLogic.js";
 import { loadConfig, saveConfig } from "./configStorage.js";
 import { loadBrowserTemplates } from "./templateLoader.js";
@@ -30,6 +31,8 @@ const POPUP_BLOCKED_WARNING =
 
 const elements = {
   dropZone: document.getElementById("drop-zone"),
+  chooseButton: document.getElementById("choose-button"),
+  pasteButton: document.getElementById("paste-button"),
   fileInput: document.getElementById("file-input"),
   previewImage: document.getElementById("preview-image"),
   previewPlaceholder: document.getElementById("preview-placeholder"),
@@ -358,14 +361,31 @@ async function handleImageFile(file) {
   }
 }
 
+async function handlePasteButtonClick() {
+  showFeedback("", "");
+  try {
+    const blob = await readImageFromClipboard(navigator.clipboard);
+    await handleImageFile(blob);
+  } catch (error) {
+    showFeedback(
+      error.message || "No se pudo pegar la imagen desde el portapapeles.",
+      "warn"
+    );
+  }
+}
+
 function wireUploadEvents() {
-  elements.dropZone.addEventListener("click", () => elements.fileInput.click());
-  elements.dropZone.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      elements.fileInput.click();
-    }
+  elements.chooseButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    elements.fileInput.click();
   });
+
+  elements.pasteButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    handlePasteButtonClick();
+  });
+
+  elements.dropZone.addEventListener("click", () => elements.fileInput.click());
 
   elements.fileInput.addEventListener("change", () => {
     const [file] = elements.fileInput.files;

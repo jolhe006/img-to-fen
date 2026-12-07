@@ -7,6 +7,7 @@ import {
   pieceToUnicode,
   formatLowConfidenceMessage,
   applyManualPieceEdit,
+  readImageFromClipboard,
 } from "../src/ui/appLogic.js";
 
 function createStartingBoard() {
@@ -186,5 +187,43 @@ describe("applyManualPieceEdit", () => {
 
     assert.equal(updated.board[6][4], null);
     assert.deepEqual(updated.lowConfidence, []);
+  });
+});
+
+describe("readImageFromClipboard", () => {
+  it("extracts the first image blob from clipboard items", async () => {
+    const fakeBlob = { type: "image/png", size: 128 };
+    const clipboard = {
+      read: async () => [
+        { types: ["text/plain"], getType: async () => ({ type: "text/plain" }) },
+        { types: ["image/png"], getType: async () => fakeBlob },
+      ],
+    };
+
+    const blob = await readImageFromClipboard(clipboard);
+    assert.equal(blob, fakeBlob);
+  });
+
+  it("throws an actionable error when clipboard has no image", async () => {
+    const clipboard = {
+      read: async () => [{ types: ["text/plain"], getType: async () => ({ type: "text/plain" }) }],
+    };
+
+    await assert.rejects(() => readImageFromClipboard(clipboard), /portapapeles/i);
+  });
+
+  it("throws an actionable error when clipboard.read is not supported", async () => {
+    await assert.rejects(() => readImageFromClipboard(null), /HTTPS|Elegir imagen/i);
+  });
+
+  it("throws an actionable permission error when access is denied", async () => {
+    const deniedError = Object.assign(new Error("Denied"), { name: "NotAllowedError" });
+    const clipboard = {
+      read: async () => {
+        throw deniedError;
+      },
+    };
+
+    await assert.rejects(() => readImageFromClipboard(clipboard), /permiso/i);
   });
 });

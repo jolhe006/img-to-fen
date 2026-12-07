@@ -71,32 +71,64 @@ body {
 
 /* 1. Zona de carga */
 .drop-zone {
-  border: 1.5px dashed var(--border);
+  border: 2px dashed rgba(56, 189, 248, 0.55);
   border-radius: var(--radius);
-  background: var(--surface);
-  padding: 14px 12px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.12), rgba(56, 189, 248, 0.04));
+  padding: 10px;
   text-align: center;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  transition: border-color 140ms ease, background-color 140ms ease, transform 100ms ease;
 }
 
 .drop-zone:hover,
-.drop-zone:focus-visible,
 .drop-zone.is-dragover {
   border-color: var(--accent);
-  background: var(--surface-alt);
-  outline: none;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.2), rgba(56, 189, 248, 0.08));
 }
 
-.drop-zone-title {
-  margin: 0;
-  font-size: 0.94rem;
-  font-weight: 600;
+.upload-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.btn-upload-primary,
+.btn-upload-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 0.86rem;
+}
+
+.btn-upload-primary {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.btn-upload-secondary {
+  background: var(--surface-alt);
+  color: var(--text);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.btn-icon {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
 }
 
 .drop-zone-hint {
-  margin: 3px 0 0;
-  font-size: 0.76rem;
+  margin: 7px 0 0;
+  font-size: 0.72rem;
   color: var(--text-muted);
 }
 
@@ -533,13 +565,24 @@ body {
         <div
           id="drop-zone"
           class="drop-zone"
-          role="button"
-          tabindex="0"
-          aria-label="Cargar captura de tablero de ajedrez"
+          aria-label="Zona para cargar, soltar o pegar una captura de tablero de ajedrez"
         >
           <input id="file-input" type="file" accept="image/*" hidden />
-          <p class="drop-zone-title">Elige, suelta o pega una captura</p>
-          <p class="drop-zone-hint">PNG, JPG o WebP · Ctrl+V / ⌘+V convierte al instante</p>
+          <div class="upload-actions">
+            <button id="choose-button" type="button" class="btn btn-upload-primary">
+              <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+              <span>Elegir imagen</span>
+            </button>
+            <button id="paste-button" type="button" class="btn btn-upload-secondary">
+              <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 4h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2V5a1 1 0 0 1 1-1Zm0 0v2h6V4" />
+              </svg>
+              <span>Pegar captura</span>
+            </button>
+          </div>
+          <p class="drop-zone-hint">O arrastra y suelta aquí (PNG, JPG, WebP) · Convierte al instante</p>
         </div>
       </section>
 
@@ -1834,11 +1877,43 @@ function applyManualPieceEdit({ board, lowConfidence, row, col, piece }) {
   return { board: nextBoard, lowConfidence: nextLowConfidence };
 }
 
+async function readImageFromClipboard(clipboard) {
+  if (!clipboard || typeof clipboard.read !== "function") {
+    throw new Error(
+      "Tu navegador no permite leer el portapapeles aquí (requiere HTTPS). Usa «Elegir imagen» o Ctrl+V."
+    );
+  }
+
+  let items;
+  try {
+    items = await clipboard.read();
+  } catch (error) {
+    if (error?.name === "NotAllowedError") {
+      throw new Error(
+        "Permiso de portapapeles denegado. Permite el acceso en el navegador o usa «Elegir imagen»."
+      );
+    }
+    throw new Error("No se pudo leer el portapapeles. Intenta de nuevo o usa «Elegir imagen».");
+  }
+
+  for (const item of items) {
+    const imageType = item.types?.find((type) => type.startsWith(IMAGE_MIME_PREFIX));
+    if (imageType) {
+      return item.getType(imageType);
+    }
+  }
+
+  throw new Error(
+    "No hay ninguna imagen en el portapapeles. Copia una captura primero o usa «Elegir imagen»."
+  );
+}
+
   exports.validateImageFile = validateImageFile;
   exports.resolveConversionOutput = resolveConversionOutput;
   exports.pieceToUnicode = pieceToUnicode;
   exports.formatLowConfidenceMessage = formatLowConfidenceMessage;
   exports.applyManualPieceEdit = applyManualPieceEdit;
+  exports.readImageFromClipboard = readImageFromClipboard;
   exports.PALETTE_PIECES = PALETTE_PIECES;
   };
 
@@ -2117,6 +2192,7 @@ const {
   pieceToUnicode,
   formatLowConfidenceMessage,
   applyManualPieceEdit,
+  readImageFromClipboard,
 } = __require("src/ui/appLogic.js");
 const { loadConfig, saveConfig } = __require("src/ui/configStorage.js");
 const { loadBrowserTemplates } = __require("src/ui/templateLoader.js");
@@ -2139,6 +2215,8 @@ const POPUP_BLOCKED_WARNING =
 
 const elements = {
   dropZone: document.getElementById("drop-zone"),
+  chooseButton: document.getElementById("choose-button"),
+  pasteButton: document.getElementById("paste-button"),
   fileInput: document.getElementById("file-input"),
   previewImage: document.getElementById("preview-image"),
   previewPlaceholder: document.getElementById("preview-placeholder"),
@@ -2467,14 +2545,31 @@ async function handleImageFile(file) {
   }
 }
 
+async function handlePasteButtonClick() {
+  showFeedback("", "");
+  try {
+    const blob = await readImageFromClipboard(navigator.clipboard);
+    await handleImageFile(blob);
+  } catch (error) {
+    showFeedback(
+      error.message || "No se pudo pegar la imagen desde el portapapeles.",
+      "warn"
+    );
+  }
+}
+
 function wireUploadEvents() {
-  elements.dropZone.addEventListener("click", () => elements.fileInput.click());
-  elements.dropZone.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      elements.fileInput.click();
-    }
+  elements.chooseButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    elements.fileInput.click();
   });
+
+  elements.pasteButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    handlePasteButtonClick();
+  });
+
+  elements.dropZone.addEventListener("click", () => elements.fileInput.click());
 
   elements.fileInput.addEventListener("change", () => {
     const [file] = elements.fileInput.files;

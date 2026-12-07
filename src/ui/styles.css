@@ -61,32 +61,64 @@ body {
 
 /* 1. Zona de carga */
 .drop-zone {
-  border: 1.5px dashed var(--border);
+  border: 2px dashed rgba(56, 189, 248, 0.55);
   border-radius: var(--radius);
-  background: var(--surface);
-  padding: 14px 12px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.12), rgba(56, 189, 248, 0.04));
+  padding: 10px;
   text-align: center;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  transition: border-color 140ms ease, background-color 140ms ease, transform 100ms ease;
 }
 
 .drop-zone:hover,
-.drop-zone:focus-visible,
 .drop-zone.is-dragover {
   border-color: var(--accent);
-  background: var(--surface-alt);
-  outline: none;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.2), rgba(56, 189, 248, 0.08));
 }
 
-.drop-zone-title {
-  margin: 0;
-  font-size: 0.94rem;
-  font-weight: 600;
+.upload-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.btn-upload-primary,
+.btn-upload-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 0.86rem;
+}
+
+.btn-upload-primary {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.btn-upload-secondary {
+  background: var(--surface-alt);
+  color: var(--text);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.btn-icon {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
 }
 
 .drop-zone-hint {
-  margin: 3px 0 0;
-  font-size: 0.76rem;
+  margin: 7px 0 0;
+  font-size: 0.72rem;
   color: var(--text-muted);
 }
 

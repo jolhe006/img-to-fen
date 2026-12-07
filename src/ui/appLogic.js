@@ -103,3 +103,34 @@ export function applyManualPieceEdit({ board, lowConfidence, row, col, piece }) 
 
   return { board: nextBoard, lowConfidence: nextLowConfidence };
 }
+
+export async function readImageFromClipboard(clipboard) {
+  if (!clipboard || typeof clipboard.read !== "function") {
+    throw new Error(
+      "Tu navegador no permite leer el portapapeles aquí (requiere HTTPS). Usa «Elegir imagen» o Ctrl+V."
+    );
+  }
+
+  let items;
+  try {
+    items = await clipboard.read();
+  } catch (error) {
+    if (error?.name === "NotAllowedError") {
+      throw new Error(
+        "Permiso de portapapeles denegado. Permite el acceso en el navegador o usa «Elegir imagen»."
+      );
+    }
+    throw new Error("No se pudo leer el portapapeles. Intenta de nuevo o usa «Elegir imagen».");
+  }
+
+  for (const item of items) {
+    const imageType = item.types?.find((type) => type.startsWith(IMAGE_MIME_PREFIX));
+    if (imageType) {
+      return item.getType(imageType);
+    }
+  }
+
+  throw new Error(
+    "No hay ninguna imagen en el portapapeles. Copia una captura primero o usa «Elegir imagen»."
+  );
+}
